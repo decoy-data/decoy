@@ -24,6 +24,7 @@ from decoy.cli.run._context import (
     shown_published,
 )
 from decoy.cli.run._emptied import emptied_warnings
+from decoy.cli.run._unmasked import unmasked_result_entries
 from decoy.ui import records
 from decoy.ui.card import set_aside_sentence
 from decoy.ui.output import (
@@ -205,7 +206,7 @@ def count_warnings(ctx: RunContext) -> list[dict]:
         }
         for w in emptied_warnings(ctx)
     ]
-    return [*aside, *emptied]
+    return [*aside, *emptied, *unmasked_result_entries(ctx)]
 
 
 def set_aside_line(ctx: RunContext) -> str | None:

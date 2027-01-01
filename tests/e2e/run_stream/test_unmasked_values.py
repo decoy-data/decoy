@@ -1,0 +1,160 @@
+"""A run warns when a column it passes through holds an email address or an IBAN.
+
+All values are made up.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
+from decoy.cli.run._unmasked import UnmaskedCounter
+from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
+
+runner = CliRunner()
+FOUND = "unmasked_value_found"
+INCOMPLETE = "unmasked_check_incomplete"
+MAIL = "zz.person@example.test"
+IBAN = "DE89370400440532013000"
+
+
+def _pipeline(folder: Path, rows: list[str], columns: list[dict], **extra: Any) -> Path:
+    (folder / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    (folder / "people.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 3, "mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": {"people": csv_source(folder / "people.csv")},
+        "tables": [{"name": "people", "columns": columns}],
+        "targets": {
+            "people": {"type": "file", "format": "csv", "path": str(folder / "people.out.csv")}
+        },
+        **extra,
+    }
+    path = folder / "p.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def _keep(name: str) -> dict:
+    return {"name": name, "strategy": "passthrough"}
+
+
+def _hash(name: str) -> dict:
+    return {"name": name, "strategy": "hash", "namespace": name}
+
+
+def _run(pipeline: Path, *flags: str):
+    return runner.invoke(app, ["run", str(pipeline), "--no-native", *flags])
+
+
+def _found(warnings: list[dict]) -> list[tuple]:
+    return sorted(
+        (w["table"], w["column"], w["detail"]["kind"], w["detail"]["rows"])
+        for w in warnings
+        if w["code"] == FOUND
+    )
+
+
+@pytest.fixture(autouse=True)
+def _secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in secret_env().items():
+        monkeypatch.setenv(name, value)
+
+
+# id, note, mail: `note` is passed through and holds an address in one row and an IBAN in two.
+ROWS = [
+    "id,note,mail",
+    f"1,write to {MAIL} today,{MAIL}",
+    f"2,{IBAN},{MAIL}",
+    "3,nothing here,",
+    f"4,pay {IBAN},{MAIL}",
+]
+WANTED = [("people", "note", "email", 1), ("people", "note", "iban", 2)]
+
+
+@pytest.mark.parametrize(
+    "flags", [(), ("--chunked", "--chunk-size", "2")], ids=["plain", "chunked"]
+)
+def test_every_surface_names_the_column_and_counts_rows(
+    tmp_path: Path, flags: tuple[str, ...]
+) -> None:
+    pipeline = _pipeline(tmp_path, ROWS, [_keep("id"), _keep("note"), _hash("mail")])
+    evidence, document = tmp_path / "evidence.json", tmp_path / "result.json"
+
+    machine = _run(
+        pipeline, *flags, "--json", "--evidence-out", str(evidence), "--result", str(document)
+    )
+    human = _run(pipeline, *flags)
+
+    assert (machine.exit_code, human.exit_code) == (0, 0), machine.output + human.output
+    assert _found(json.loads(machine.stdout)["warnings"]) == WANTED
+    counted = [w for w in json.loads(document.read_text())["warnings"] if w["code"] == FOUND]
+    assert sorted(w["count"] for w in counted) == [1, 2]
+    text = " ".join(human.output.split())
+    assert "column note is passed through and holds an email address in 1 row" in text
+    assert "column note is passed through and holds an IBAN in 2 rows" in text
+    for output in (machine.output, human.output, evidence.read_text(), document.read_text()):
+        assert MAIL not in output and IBAN not in output
+
+
+def test_a_column_the_pipeline_does_not_name_is_shown_by_position(tmp_path: Path) -> None:
+    pipeline = _pipeline(
+        tmp_path, ["id,extra", f"1,{MAIL}"], [_hash("id")], unconfigured_column_policy="warn"
+    )
+
+    result = _run(pipeline, "--json")
+
+    assert result.exit_code == 0, result.output
+    assert _found(json.loads(result.stdout)["warnings"]) == [("people", "#2", "email", 1)]
+
+
+def test_masked_columns_and_other_values_say_nothing(tmp_path: Path) -> None:
+    rows = ["id,mail,word", f"1,{MAIL},plain text"]
+    columns = [
+        _keep("id"),
+        {"name": "mail", "strategy": "faker", "provider": "person_email", "namespace": "m"},
+        _keep("word"),
+    ]
+
+    result = _run(_pipeline(tmp_path, rows, columns), "--json")
+
+    assert result.exit_code == 0, result.output
+    assert FOUND not in result.stdout and INCOMPLETE not in result.stdout
+
+
+def test_a_failing_count_changes_nothing_but_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    columns = [_keep("id"), _keep("note"), _hash("mail")]
+    plain, broken = tmp_path / "plain", tmp_path / "broken"
+    plain.mkdir(), broken.mkdir()
+    first = _run(_pipeline(plain, ROWS, columns), "--json")
+
+    def fail(*_args: object) -> None:
+        raise ValueError(MAIL)
+
+    monkeypatch.setattr(UnmaskedCounter, "_count", fail)
+    second = _run(_pipeline(broken, ROWS, columns), "--json")
+
+    assert first.exit_code == second.exit_code == 0, second.output
+    assert (plain / "people.out.csv").read_bytes() == (broken / "people.out.csv").read_bytes()
+    assert [w["code"] for w in json.loads(second.stdout)["warnings"] if w["code"] == INCOMPLETE]
+    assert FOUND not in second.stdout and MAIL not in second.stdout
+
+
+def test_a_run_that_publishes_nothing_says_nothing(tmp_path: Path) -> None:
+    pipeline = _pipeline(tmp_path, ROWS, [_keep("id"), _keep("note"), _hash("mail")])
+    (tmp_path / "people.out.csv").mkdir()
+
+    result = _run(pipeline, "--json")
+
+    assert result.exit_code != 0
+    assert FOUND not in result.stdout
