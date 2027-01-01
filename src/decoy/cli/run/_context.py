@@ -349,6 +349,7 @@ class RunContext:
     # The library's `StoreOutcome` for this run's evidence record; None until stored or skipped.
     library_outcome: Any = field(init=False, default=None)
     _set_aside: dict[str, int] = field(init=False, default_factory=dict)  # per table
+    _emptied: list[dict] = field(init=False, default_factory=list)  # per column and reason
     _duckdb: tuple[Any, ...] = field(init=False, default=())  # parsed once: flag or refusal
     # The library root this run resolved, once (`library_choice`); None until first asked.
     _library: Any = field(init=False, default=None)

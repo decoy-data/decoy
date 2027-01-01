@@ -19,13 +19,16 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._outputs import (
     _has_kind,
+    emptied_warnings,
     output_location,
     output_withheld,
     outputs_in_folder,
+    print_warnings_and_notes,
     published_members,
     restricted_entry,
     restricted_table_name,
     seed_warnings,
+    warned,
 )
 from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
 from decoy.cli.run._result_file import store_record
@@ -313,8 +316,8 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     ]
     if ctx.layout is not None and not restricted:
         facts.extend(ctx.layout.summary_facts(outputs=outputs_shown(ctx)))
-    if _warnings:
-        facts.append(("Warnings", str(len(_warnings))))
+    if warned(_warnings):
+        facts.append(("Warnings", str(len(warned(_warnings)))))
     if ctx._pre_scan is not None and _pre_scan_worth_a_line(ctx):
         facts.append(("Pre-scan", _pre_scan_fact(ctx._pre_scan)))
     if checks is not None:
@@ -366,7 +369,7 @@ def finish(ctx: RunContext, disclosure: Disclosure) -> None:
     )
     render_draw_lines(ctx.state, draws)
     # The cleanup record prints once, on stderr, from `execute`'s `finally`.
-    render_warnings(ctx.state, [w for w in _warnings if w["code"] != CLEANUP_CODE])
+    print_warnings_and_notes(ctx.state, [w for w in _warnings if w["code"] != CLEANUP_CODE])
     for line in () if checks is None else check_results.detail_lines(checks):
         ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
     print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx), role_only=restricted)
@@ -417,7 +420,11 @@ def _all_warnings(ctx: RunContext) -> list:
     """The warnings of a run or a preview: the engine's, the seed's and the run's own."""
     return warning_records(
         ctx._ev_engine_warnings,
-        [*seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
+        [
+            *seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
+            *ctx._cli_warnings,
+            *emptied_warnings(ctx),
+        ],
     )
 
 

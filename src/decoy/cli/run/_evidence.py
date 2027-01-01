@@ -59,10 +59,20 @@ def _attempt_name(ctx: RunContext, final: Path, role: str) -> Path:
     return final.with_name(f".{stem}{suffix}")
 
 
-def _quarantine_warnings(ctx: RunContext) -> list[dict]:
-    """The manifest's `rows_quarantined` entries: table and rows."""
+def _count_warnings(ctx: RunContext) -> list[dict]:
+    """The manifest's count entries: `rows_quarantined` (table and rows), then cells emptied."""
     tables = list(ctx._ev_row_counts or {})
-    return [quarantine_warning(tables, t, n) for t, n in ctx._set_aside.items() if t in tables]
+    aside = [quarantine_warning(tables, t, n) for t, n in ctx._set_aside.items() if t in tables]
+    emptied = [
+        {
+            "code": e["code"],
+            "provider": None,
+            "column": e["column"],
+            "detail": {"table": e["table"], "cells": e["count"]},
+        }
+        for e in ctx._emptied
+    ]
+    return [*aside, *emptied]
 
 
 def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dict | None:
@@ -90,7 +100,7 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
         evidence_path=ctx.evidence_out,
         timings=ctx._ev_timings,
         engine_warnings=ctx._ev_engine_warnings,
-        warnings=_quarantine_warnings(ctx),
+        warnings=_count_warnings(ctx),
     )
 
 
