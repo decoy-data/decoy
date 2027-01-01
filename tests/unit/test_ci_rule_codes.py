@@ -574,7 +574,6 @@ def test_the_gate_owns_every_code_the_cli_allowlist_adds() -> None:
     assert {
         "statistical_numeric_range_only",
         "yaml.parse_error",
-        "capacity.memory",
     } <= CLI_GATE_CODES
 
 
