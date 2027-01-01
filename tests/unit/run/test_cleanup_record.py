@@ -32,10 +32,11 @@ def test_no_other_run_module_spells_the_cleanup_code_or_text() -> None:
     for path in sorted(RUN.glob("*.py")):
         if path.name == "_context.py":
             continue
+        code_is_listed_here = path.name == "_warning_codes.py"  # the registry of every warning code
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if node.value == _context.CLEANUP_CODE or node.value.startswith(
-                    "delivery finished, but cleaning up"
-                ):
+                if (
+                    node.value == _context.CLEANUP_CODE and not code_is_listed_here
+                ) or node.value.startswith("delivery finished, but cleaning up"):
                     owners.append(f"{path.name}:{node.lineno}")
     assert owners == []

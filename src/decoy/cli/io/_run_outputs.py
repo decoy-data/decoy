@@ -19,8 +19,10 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from decoy._display import Loc
 from decoy.cli.io._batch import JOURNAL_NAME
 from decoy.cli.io._layout import (
+    contained_path,
     has_placed_output,
     is_placed_relative,
     names_a_file_inside,
@@ -255,3 +257,14 @@ def in_flight_name(name: str) -> bool:
     if name in layout_files("").standing:
         return True
     return is_run_id(name) or _STAGE_SIBLING.fullmatch(name) is not None or _report_sibling(name)
+
+
+def fixed_target_overwrites(config_dict: dict, directory: Path) -> list[tuple[str, Loc]]:
+    """`(table, location)` for each relative file target that already exists in `directory`."""
+    found: list[tuple[str, Loc]] = []
+    for location, raw in relative_outputs(config_dict):
+        if location.raw[0] == "targets" and is_placed_relative(raw):
+            placed = contained_path(directory, raw)
+            if placed is not None and placed.exists():
+                found.append((str(location.raw[1]), location))
+    return found

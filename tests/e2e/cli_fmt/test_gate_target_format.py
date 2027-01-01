@@ -14,7 +14,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.ci.rule_codes import validation_codes
+from decoy.ci.adapters import allowed_rule_codes
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import _targets
 from tests.ci_support import ci_check, ci_manifest, commit_all, make_repo, parse_stdout, write
@@ -110,4 +110,4 @@ def test_both_dynamic_codes_are_allowlisted_for_ci() -> None:
         for i in _targets.target_format_issues(raw, chunked=False)
     }
     assert emitted == {_targets.SUFFIX_MISMATCH, _targets.FORMAT_UNKNOWN}
-    assert emitted <= validation_codes()
+    assert emitted <= allowed_rule_codes()

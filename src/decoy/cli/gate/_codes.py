@@ -34,7 +34,8 @@ def gate_finding_codes() -> frozenset[str]:
         SOURCE_UNREADABLE_CHECK,
     )
 
-    return checked_text_codes() | {
+    loader = {code for code in checked_text_codes() if not code.startswith("lang.")}
+    return loader | {
         COMPILE_ERROR,
         COMPILE_WARNING,
         COMPILE_NEEDS_PROFILE,

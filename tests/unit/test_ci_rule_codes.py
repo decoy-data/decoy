@@ -27,11 +27,11 @@ from typer.testing import CliRunner
 import decoy.cli.evidence as cli_evidence
 import decoy.cli.gate as cli_gate
 import decoy.cli.preflight as cli_preflight
+from decoy.ci.adapters import allowed_rule_codes
 from decoy.ci.rule_codes import (
     EVIDENCE_KINDS,
     UNKNOWN_CODE,
     rule_code,
-    validation_codes,
 )
 
 CANARY = "rulecanary7d41e0"
@@ -227,7 +227,7 @@ def _unapproved_dynamic_sites(root: Path) -> list[str]:
 
 def _unlisted(codes: set[str]) -> list[str]:
     """Codes `decoy ci` would emit as UNKNOWN_CODE."""
-    return sorted(c for c in codes if rule_code(c, validation_codes()) == UNKNOWN_CODE)
+    return sorted(c for c in codes if rule_code(c, allowed_rule_codes()) == UNKNOWN_CODE)
 
 
 def _module_tree(module: object) -> ast.AST:
@@ -260,6 +260,7 @@ _SUPPLIED_GATE_CODES = frozenset(
         "refusal.code",
         "c.code or c.name",
         "i.code",
+        "CLOUD_ENDPOINT_UNSUPPORTED",
         "code",
         "err_code",
         "reason.rpartition('.')[2]",
@@ -377,8 +378,8 @@ def test_the_engine_code_set_is_not_vacuous() -> None:
     assert all(reasons.is_registered(c) for c in _registry_codes())
     # A seeded code the allowlist does not know is reported, not absorbed.
     canary = "canary_code_absent_from_allowlist"
-    assert canary not in validation_codes() and not reasons.is_registered(canary)
-    assert rule_code(canary, validation_codes()) == UNKNOWN_CODE
+    assert canary not in allowed_rule_codes() and not reasons.is_registered(canary)
+    assert rule_code(canary, allowed_rule_codes()) == UNKNOWN_CODE
     assert _unlisted(codes | {canary}) == sorted({canary, *_unlisted(codes)})
 
 
@@ -470,8 +471,8 @@ def test_a_strategy_to_message_table_key_is_not_a_code() -> None:
             for n in ast.walk(tree)
         ), f"{rel}:{name} is no longer a dict table; drop the entry or rescan"
     assert "bucketize" not in _engine_literal_codes()
-    assert "bucketize" not in validation_codes()
-    assert rule_code("bucketize", validation_codes()) == UNKNOWN_CODE
+    assert "bucketize" not in allowed_rule_codes()
+    assert rule_code("bucketize", allowed_rule_codes()) == UNKNOWN_CODE
 
 
 def test_every_engine_code_is_allowlisted() -> None:
@@ -523,7 +524,7 @@ def test_the_engine_half_is_derived_from_the_registry_not_written_by_hand() -> N
     derived = rule_codes._engine_registry_codes()
     assert len(derived) >= len(registry) > 0
     assert derived == registry
-    assert registry <= validation_codes()
+    assert registry <= allowed_rule_codes()
     assert rule_codes._ENGINE_LITERAL_CODES == _engine_literal_codes() - registry
 
 
@@ -547,16 +548,16 @@ def test_the_registry_derivation_drops_a_code_outside_the_safe_set(bad: str) -> 
 
 
 def test_every_pydantic_error_type_is_allowlisted() -> None:
-    assert sorted(_pydantic_error_types() - validation_codes()) == []
+    assert sorted(_pydantic_error_types() - allowed_rule_codes()) == []
 
 
 def test_every_cli_gate_code_and_preflight_template_is_allowlisted() -> None:
     codes, templates = _cli_gate_codes()
     assert {"compile.needs_profile", "statistical_numeric_range_only"} <= codes
-    assert sorted(codes - validation_codes()) == []
+    assert sorted(codes - allowed_rule_codes()) == []
     assert templates, "the preflight scan found no templated check names"
     for template in templates:
-        emitted = rule_code(template.format(CANARY), validation_codes())
+        emitted = rule_code(template.format(CANARY), allowed_rule_codes())
         assert emitted != UNKNOWN_CODE, template
         assert CANARY not in emitted, template
 
@@ -570,7 +571,7 @@ def test_a_gate_finding_code_not_spelled_in_the_cli_is_a_known_source() -> None:
 def test_the_gate_owns_every_code_the_cli_allowlist_adds() -> None:
     from decoy.cli.gate import gate_finding_codes
 
-    assert gate_finding_codes() <= validation_codes()
+    assert gate_finding_codes() <= allowed_rule_codes()
     assert {"statistical_numeric_range_only", "yaml.parse_error"} <= gate_finding_codes()
 
 
@@ -603,7 +604,7 @@ def test_every_evidence_issue_kind_is_allowlisted() -> None:
     ],
 )
 def test_validation_codes_map_through_the_allowlist(code: object, expected: str) -> None:
-    assert rule_code(code, validation_codes()) == expected
+    assert rule_code(code, allowed_rule_codes()) == expected
 
 
 def test_an_engine_code_is_not_a_valid_evidence_kind() -> None:

@@ -10,7 +10,7 @@ as an allow-list output encoding (OWASP ASVS V5.3: encode against a known-good s
 The engine half is derived from the pinned engine's reason registry on first use (never at
 module import, so `decoy ci` can import the engine with its logging silenced), plus the few
 literal codes it raises outside the registry; the pydantic-core `ErrorType` and evidence-verifier
-sets are written out, and the CLI-gate set is the gate's own (`decoy.cli.gate.gate_finding_codes`).
+sets are written out, and the CLI-gate set is the gate's own (`decoy.cli.gate.gate_finding_codes`, joined in `decoy.ci.adapters`).
 `tests/unit/test_ci_rule_codes.py` re-derives every set from source and fails when upstream adds
 a code none of them holds.
 """
@@ -243,16 +243,16 @@ EVIDENCE_KINDS: frozenset[str] = frozenset(
 
 @cache
 def validation_codes() -> frozenset[str]:
-    """Every code a validation finding's rule_id may carry."""
+    """The validation codes that do not come from the CLI's own gate: the layout registry, the
+    language, pydantic and the engine. `decoy.ci.adapters.allowed_rule_codes` adds the gate's own,
+    which this module may not import (the layer contract)."""
     # Imported here, not at module load: the layout registry sits in a package that reaches the
     # engine, and `decoy ci` imports this module with the engine's logging still silenced.
-    from decoy.cli.gate import gate_finding_codes
     from decoy.cli.io import GATE_CODES as layout_gate_codes
     from decoy.lang import CODES as lang_codes
 
     return (
-        gate_finding_codes()
-        | layout_gate_codes
+        layout_gate_codes
         | frozenset(lang_codes)
         | _PYDANTIC_ERROR_TYPES
         | _engine_registry_codes()

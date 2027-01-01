@@ -9,6 +9,7 @@ reason; its text goes to the unsafe debug sink and nowhere else.
 
 from __future__ import annotations
 
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -37,6 +38,14 @@ from decoy.cli.exit_codes import (
 
 if TYPE_CHECKING:
     from decoy_engine.profiling import TableDiff
+
+
+@cache
+def allowed_rule_codes() -> frozenset[str]:
+    """Every code a validation finding's rule_id may carry: the gate's own and the rest."""
+    from decoy.cli.gate import gate_finding_codes
+
+    return validation_codes() | gate_finding_codes()
 
 
 def _source_location(rel: str, position: Position | None) -> SourceLocation | None:
@@ -107,7 +116,7 @@ def validation_outcome(
             logical = item.logical_path or item.lookup_text
             findings.append(
                 SafeFinding.create(
-                    rule_id=f"validate.{rule_code(item.code, validation_codes())}",
+                    rule_id=f"validate.{rule_code(item.code, allowed_rule_codes())}",
                     level="error" if item.severity == "error" else "warning",
                     safe_message_id=(
                         "ci.validation_failed"

@@ -157,7 +157,7 @@ def test_run_on_a_non_utf8_config_writes_nothing(tmp_path: Path, csv: str) -> No
 
 def test_ci_check_reports_a_non_utf8_pipeline_with_its_own_rule(tmp_path: Path) -> None:
     """AT-CL3-9."""
-    from decoy.ci.rule_codes import validation_codes
+    from decoy.ci.adapters import allowed_rule_codes
     from tests.ci_support import (
         MANIFEST_NAME,
         ci_check,
@@ -177,7 +177,7 @@ def test_ci_check_reports_a_non_utf8_pipeline_with_its_own_rule(tmp_path: Path) 
 
     assert proc.returncode == EXIT_INPUT, proc.stderr
     assert [f["rule_id"] for f in parse_stdout(proc)["findings"]] == ["validate.yaml.not_utf8"]
-    assert "yaml.not_utf8" in validation_codes()
+    assert "yaml.not_utf8" in allowed_rule_codes()
 
 
 def test_an_unreadable_config_exits_3_with_a_json_object(
