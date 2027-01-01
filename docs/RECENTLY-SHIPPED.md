@@ -16,7 +16,7 @@ This log keeps the last 30 days. Older entries are behind the tag `docs-history-
 
 ## 2027-01-01
 
-- Row SUM-TYPE closed (2027-01-01). `sum`, `mean`, `min` and `max` of `derived_aggregate` need a column type they can calculate with: `sum` and `mean` take numbers, `min` and `max` also dates. Without one, `decoy validate` and `decoy run` refuse the job before it runs and say which type to declare. A whole-number `sum` past the 64-bit range is refused too, and `count` takes every column. Slices: engine #1212 in 0.28.34, in the CLI with 0.28.35.
+- Row SUM-TYPE closed (2027-01-01). `sum`, `mean`, `min` and `max` of `derived_aggregate` need a column type they can calculate with: `sum` and `mean` take numbers, `min` and `max` also dates. Without one, `decoy validate` or `decoy run` refuses the job, publishes nothing and shows an example of the type to declare. For generated text, only the run can tell. A whole-number `sum` past the 64-bit range is refused too, and `count` takes every column. Slices: engine #1212 (release 0.28.34), CLI #831.
 
 ## 2026-12-31
 
