@@ -253,7 +253,9 @@ def schema_findings(refusal: PipelineConfigError, config: object) -> list[GateFi
     schema refusal in one shape.
     """
     found = [
-        GateFinding("config", "error", p.code, problem_text(p), Loc.parse(p.location, config))
+        GateFinding(
+            "config", "error", p.code, problem_text(p, config), Loc.parse(p.location, config)
+        )
         for p in refusal.problems
     ]
     if found:
