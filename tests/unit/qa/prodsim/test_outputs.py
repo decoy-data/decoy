@@ -365,14 +365,13 @@ def test_a_word_for_no_value_that_comes_out_empty_is_found(tmp_path: Path, word:
 @pytest.mark.parametrize(
     ("before", "after", "extra"),
     [
-        ("null", "null", {}),
         ("nil", "", {}),
         ("Lyn", "", {}),
         ("null", "nil", {}),
         ("null", "", {"column": TYPED}),
         ("null", "", {"source": "parquet"}),
     ],
-    ids=["word-stays", "other-word", "real-value", "other-text", "typed", "parquet-source"],
+    ids=["other-word", "real-value", "other-text", "typed", "parquet-source"],
 )
 def test_any_other_change_of_a_kept_cell_is_found(
     tmp_path: Path, before: str, after: str, extra: dict[str, Any]
@@ -380,8 +379,11 @@ def test_any_other_change_of_a_kept_cell_is_found(
     assert _noted(tmp_path, before, after, **extra)["found"] == {"visits/NOTE/changed": 1}
 
 
-def test_a_typed_column_that_keeps_its_word_is_clean(tmp_path: Path) -> None:
-    assert _noted(tmp_path, "null", "null", column=TYPED)["found"] == {}
+@pytest.mark.parametrize("column", [None, TYPED], ids=["no-type", "typed"])
+def test_a_column_that_keeps_its_word_is_clean(
+    tmp_path: Path, column: dict[str, Any] | None
+) -> None:
+    assert _noted(tmp_path, "null", "null", column=column)["found"] == {}
 
 
 def test_a_kept_column_that_is_gone_is_a_change_also_where_it_was_empty() -> None:
