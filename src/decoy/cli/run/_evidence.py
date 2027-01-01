@@ -30,6 +30,7 @@ from decoy.cli.run._context import (
     library_choice,
     library_label,
 )
+from decoy.cli.run._emptied import emptied_warnings
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -65,12 +66,12 @@ def _count_warnings(ctx: RunContext) -> list[dict]:
     aside = [quarantine_warning(tables, t, n) for t, n in ctx._set_aside.items() if t in tables]
     emptied = [
         {
-            "code": e["code"],
+            "code": w["code"],
             "provider": None,
-            "column": e["column"],
-            "detail": {"table": e["table"], "cells": e["count"]},
+            "column": w["column"],
+            "detail": {"table": w["table"], **w["detail"]},
         }
-        for e in ctx._emptied
+        for w in emptied_warnings(ctx, staged=True)
     ]
     return [*aside, *emptied]
 
@@ -78,7 +79,6 @@ def _count_warnings(ctx: RunContext) -> list[dict]:
 def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dict | None:
     """The manifest, or None when this run keeps no evidence. Fingerprints read the staged
     bytes, which the bind publishes unchanged; the recorded paths stay the final ones."""
-    # Chunked runs have no row_counts/timings/warnings (see the --evidence-out help).
     # A --duckdb-source input is a transient snapshot with no defined fingerprint, so such a run
     # stores no evidence record (and refuses --evidence-out before it starts).
     store = not ctx.no_library and not ctx.duckdb_source

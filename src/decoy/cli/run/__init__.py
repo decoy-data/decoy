@@ -285,7 +285,7 @@ def run(
             "Write a local evidence manifest (JSON) to this path after a "
             "successful run. The manifest records pipeline hash, input/output "
             "file fingerprints, run metadata, and row counts/timings/warnings "
-            "where available (these are omitted for --chunked runs). It does "
+            "where available. It does "
             "NOT contain raw data values. Use `decoy report verify` to check "
             "the manifest against current files. "
             "See: decoy report show."

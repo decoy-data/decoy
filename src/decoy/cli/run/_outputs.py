@@ -15,7 +15,7 @@ from typing import Any, Protocol
 
 from decoy import operands
 from decoy._display import WITHHELD
-from decoy._safe_messages import name_text, path_text, render
+from decoy._safe_messages import path_text
 from decoy._safe_slots import name_refused
 from decoy.cli.io import Ledger, PublishedOutput
 from decoy.cli.manifest import ROWS_QUARANTINED
@@ -23,18 +23,16 @@ from decoy.cli.run._context import (
     RunContext,
     shown_published,
 )
+from decoy.cli.run._emptied import emptied_warnings
 from decoy.ui import records
 from decoy.ui.card import set_aside_sentence
 from decoy.ui.output import (
     Classified,
     ErrorContext,
-    OutputState,
     error_context,
     rendered_context,
     typed_record,
 )
-from decoy.ui.summary import render_warnings
-from decoy.ui.theme import hint
 
 
 def published_members(ctx: RunContext) -> dict:
@@ -177,76 +175,6 @@ def rows_set_aside(config: Mapping[str, Any], execution: _Finished) -> dict[str,
     return {table: len(found) for table, found in rows.items() if found}
 
 
-# Cells a run emptied. `error_policy: null` is a warning; a word the pipeline lists in
-# `sentinel_to_null` was asked for, so its count is a note.
-CELLS_EMPTIED = "cells_emptied"
-SENTINEL_CELLS_EMPTIED = "sentinel_cells_emptied"
-
-
-def emptied_cells(execution: _Finished) -> list[dict]:
-    """One entry for each column and reason, from the engine's declared-casting counts: a code,
-    the names as a person may see them and a number. No value is read or kept.
-
-    The engine leaves a column it will not name out of the map and keeps it in the total, so
-    the rest of the total is reported without a name."""
-    from decoy_engine import reasons
-
-    # The engine files its counts under the name of this reason code.
-    counts = execution.quality_metrics.get(str(reasons.route.DECLARED_CASTING)) or {}
-    entries: list[dict] = []
-    for table, found in (counts.get("by_table") or {}).items():
-        for column, cell in found["by_column"].items():
-            for code, number in (
-                (CELLS_EMPTIED, cell.get("parse_null", 0) + cell.get("output_null", 0)),
-                (SENTINEL_CELLS_EMPTIED, cell.get("sentinel_to_null", 0)),
-            ):
-                if number:
-                    at = {"table": render(name_text(table)), "column": render(name_text(column))}
-                    entries.append({"code": code, **at, "count": number})
-    rest = counts.get("total_substitutions", 0) - sum(e["count"] for e in entries)
-    if rest > 0:
-        entries.append({"code": CELLS_EMPTIED, "table": None, "column": None, "count": rest})
-    return entries
-
-
-def emptied_warnings(ctx: RunContext) -> list[dict]:
-    """Those entries as the run's own warnings, each with the sentence a person reads."""
-    return [
-        {
-            "code": e["code"],
-            "table": e["table"],
-            "column": e["column"],
-            "message": _emptied_sentence(e),
-            "detail": {"cells": e["count"]},
-        }
-        for e in getattr(ctx, "_emptied", ())
-    ]
-
-
-def _emptied_sentence(entry: Mapping[str, Any]) -> str:
-    count = entry["count"]
-    cells = "1 cell was" if count == 1 else f"{count} cells were"
-    if entry["column"] is None:
-        return f"{cells} emptied in columns whose names are not shown"
-    at = f"table {entry['table']}, column {entry['column']}: {cells} emptied"
-    if entry["code"] == SENTINEL_CELLS_EMPTIED:
-        return f"{at} by sentinel_to_null"
-    return f"{at} because the value did not fit the declared type (error_policy null)"
-
-
-def warned(records: list[dict]) -> list[dict]:
-    """The records that are warnings: all but the notes."""
-    return [r for r in records if r["code"] != SENTINEL_CELLS_EMPTIED]
-
-
-def print_warnings_and_notes(state: OutputState, records: list[dict]) -> None:
-    """The terminal's warning list, then one `Note:` line for each note."""
-    render_warnings(state, warned(records))
-    for record in records:
-        if record["code"] == SENTINEL_CELLS_EMPTIED:
-            state.console.print(hint("  Note:"), record["message"], markup=False, highlight=False)
-
-
 def _counted(ctx: RunContext) -> list[tuple[str, int]]:
     """The rows set aside per table; none for a context that never ran the engine."""
     return list(getattr(ctx, "_set_aside", {}).items())
@@ -268,7 +196,16 @@ def count_warnings(ctx: RunContext) -> list[dict]:
     aside = [
         {"code": ROWS_QUARANTINED, "table": table, "count": rows} for table, rows in _counted(ctx)
     ]
-    return [*aside, *getattr(ctx, "_emptied", ())]
+    emptied = [
+        {
+            "code": w["code"],
+            "table": w["table"],
+            "column": w["column"],
+            "count": w["detail"]["cells"],
+        }
+        for w in emptied_warnings(ctx)
+    ]
+    return [*aside, *emptied]
 
 
 def set_aside_line(ctx: RunContext) -> str | None:

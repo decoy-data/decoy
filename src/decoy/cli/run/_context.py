@@ -24,10 +24,8 @@ from decoy._safe_messages import (
     message_of,
     token_text,
 )
-from decoy._text_codes import NOTIFY_REASONS
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
-    VAULT_KEPT,
     DuckDBFlag,
     DuckDBSourceError,
     LayoutError,
@@ -39,6 +37,8 @@ from decoy.cli.io import (
     parse_flags,
     pipeline_label,
 )
+from decoy.cli.run._warning_codes import CLI_WARNING_CODES as CLI_WARNING_CODES
+from decoy.cli.run._warning_codes import warning_entry
 from decoy.ui.output import ErrorContext, OutputState, error_context
 from decoy.ui.theme import warn
 from decoy.ui.usage_text import TypedBadParameter
@@ -49,21 +49,6 @@ if TYPE_CHECKING:
 # Rows per chunk when `--chunk-size` is not given. The option has no default of its own so a
 # preview can tell whether it was passed.
 DEFAULT_CHUNK_SIZE = 100_000
-
-# The `code` of each warning the CLI raises itself. Closed, so `--json` has one list; the
-# engine codes `add_cli_warning` also takes are read there, lazily, to keep startup light.
-CLI_WARNING_CODES: frozenset[str] = frozenset(NOTIFY_REASONS) | frozenset(
-    {
-        "chunked_key_check_not_run",
-        "delivery_cleanup_incomplete",
-        "post_scan_report_write_failed",
-        "run_result_build_failed",
-        "run_result_write_failed",
-        "settings_key_unknown",
-        VAULT_KEPT.code,  # a publication warning, listed in the layout registry
-    }
-)
-
 
 # The delivery-cleanup warning: `_deliver` records it, `with_cleanup` projects it.
 CLEANUP_CODE = "delivery_cleanup_incomplete"
@@ -424,19 +409,7 @@ class RunContext:
     def add_cli_warning(self, code: str, message: str, **at: str) -> None:
         """Record a CLI warning for the run summary, the only place it is printed. `at` is the
         `table` and `column` it is about, if any."""
-        from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED, DELIVERY_ROLLED_BACK
-        from decoy_engine.reasons.plan import NAMESPACE_KEY_TYPES_DIFFER
-        from decoy_engine.reasons.warning import DRIFT_NOT_CHECKED
-
-        engine_codes = (
-            DELIVERY_POINTER_MOVED,
-            DELIVERY_ROLLED_BACK,
-            DRIFT_NOT_CHECKED,
-            NAMESPACE_KEY_TYPES_DIFFER,
-        )
-        if code not in CLI_WARNING_CODES and code not in engine_codes:
-            raise ValueError(f"unknown CLI warning code: {code!r}")
-        self._cli_warnings.append({"code": code, "message": message, **at})
+        self._cli_warnings.append(warning_entry(code, message, **at))
 
 
 def sample_discarded(ctx: RunContext) -> bool:

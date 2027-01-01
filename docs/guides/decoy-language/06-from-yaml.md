@@ -136,7 +136,8 @@ A column with no `logical_type` reads such words as empty cells, as before. An `
 sets the date format and declares no `logical_type`.
 
 The run also says how many cells a listed word emptied, as a note (`sentinel_cells_emptied`): you
-asked for it, so it is not a warning.
+asked for it, so it is not a warning. The terminal prints it as `Note:`. In `--json`, the run
+result and evidence it is an entry in `warnings` with that code.
 
 ## Typed columns with --chunked
 
