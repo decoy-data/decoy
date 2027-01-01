@@ -361,7 +361,7 @@ def exit_code_for(exc: BaseException) -> int:
         return EXIT_RUNTIME
     if isinstance(exc, VaultError) and exc.code in _vault_input_codes():
         return EXIT_INPUT
-    # A strict stream the job cannot take (`--chunked` with declared casting, a strategy the
+    # A strict stream the job cannot take (`--chunked` with a declared decimal column, a strategy the
     # chunked lane declines): the request is wrong, not the run, whichever layer raised it.
     if getattr(exc, "code", None) == reasons_runtime.STREAMING_UNAVAILABLE:
         return EXIT_INPUT

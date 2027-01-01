@@ -60,6 +60,8 @@ A text column that a date or number strategy reads says how, after the names: `d
 `age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`. Not on a `let` or a `{...}` group.
 A CSV column is text for `where`, `name = ...` and `sort by`. For a kept column that they use as a number, write
 `age as integer : passthrough`, not `keep age`.
+A CSV column without a declared type reads `NA`, `null` and `None` as empty. Where such a word is a value,
+write `units as text : passthrough`.
 
 Strategies: `redact`, `hash`, `fpe`, `tokenize`, `faker(<provider>)`, `date_shift`, `truncate`,
 `bucketize`, `bucket_perturb`, `top_code`, `shuffle`, `categorical`, `geo_generalize`, `code_set`,

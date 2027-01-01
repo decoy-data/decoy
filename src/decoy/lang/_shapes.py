@@ -3,13 +3,16 @@
     dob, admitted as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates
     age           as integer          : top_code(upper: 89)
     visits        as integer          : passthrough
+    units         as text             : passthrough
     income        as decimal(precision: 12, scale: 2) : bucketize(width: 10000)
 
-Three shapes exist in V1. The language owns their spelling and what each one writes; the engine
+Four shapes exist in V1. The language owns their spelling and what each one writes; the engine
 catalog (`StrategyInfo.shape`) owns which strategy reads which shape. So this module holds no
 list of strategies: a strategy takes `as date(...)` when its catalog row says that it reads a
 date and names `provider_config.date_format` as the setting, and takes `as integer` when the
-row is a number strategy that names `logical_type` and admits `integer`.
+row is a number strategy that names `logical_type` and admits `integer`. `as text` declares a
+string column, so that a word such as `NA` stays a word: a strategy takes it unless its row names a
+setting of its own for reading a text column.
 
 A kept column (`age as integer : passthrough`) is the one case the catalog cannot say: no strategy
 reads its value, but the table's `where`, `name = ...` and `sort by` do. It takes the shapes that
@@ -47,7 +50,7 @@ from decoy.lang._links import KEEP_STRATEGY
 DATE_FORMAT = "date_format"
 INTEGER_FORMAT = "integer/ascii/v1"
 DECIMAL_FORMAT = "decimal/plain/v1"
-
+TEXT_FORMAT = "string/exact/v1"
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
@@ -62,6 +65,7 @@ class ShapeSpec:
     admitted: str | None  # the catalog's name for it in `admitted`; None for a date format
     spelling: str  # how a hint writes it
     takes: str  # what its arguments are, for the error about a wrong argument list
+    format_id: str | None = None  # the `parse_format` id, where `admitted` is a `logical_type`
 
 
 SHAPES: dict[str, ShapeSpec] = {
@@ -72,14 +76,18 @@ SHAPES: dict[str, ShapeSpec] = {
         'as date("...")',
         "one text, the date format",
     ),
-    "integer": ShapeSpec("number", "logical_type", "integer", "as integer", "no arguments"),
+    "integer": ShapeSpec(
+        "number", "logical_type", "integer", "as integer", "no arguments", INTEGER_FORMAT
+    ),
     "decimal": ShapeSpec(
         "number",
         "logical_type",
         "decimal",
         "as decimal(precision: p, scale: s)",
         "`precision` and `scale`, both whole numbers",
+        DECIMAL_FORMAT,
     ),
+    "text": ShapeSpec("text", "logical_type", "string", "as text", "no arguments", TEXT_FORMAT),
 }
 
 
@@ -95,6 +103,8 @@ def admits(name: str, strategy: str) -> bool:
     spec, read = SHAPES[name], strategy_shapes().get(strategy)
     if strategy == KEEP_STRATEGY:
         return spec.declaration == "logical_type"
+    if name == "text":
+        return strategy in strategy_shapes() and (read is None or read.declaration is None)
     return (
         read is not None
         and read.family == spec.family
@@ -112,7 +122,7 @@ def _arguments(name: str, call: nodes.Call, span: Span) -> dict[str, Any]:
         if call.options or len(plain) != 1 or not isinstance(plain[0], str):
             raise problem
         return {DATE_FORMAT: plain[0]}
-    if name == "integer":
+    if name in ("integer", "text"):
         if plain or options:
             raise problem
         return {}
@@ -129,7 +139,9 @@ def _clash(name: str, used: nodes.Call) -> nodes.Option | None:
 
 
 def _hint_for(strategy: str) -> SafeText:
-    return write_shapes_hint([other for other in SHAPES if admits(other, strategy)])
+    # `as text` is never the fix for a date or a number that is declared wrongly.
+    fits = [other for other in SHAPES if other != "text" and admits(other, strategy)]
+    return write_shapes_hint(fits)
 
 
 def lower_shape(
@@ -148,7 +160,8 @@ def lower_shape(
     if name not in SHAPES:
         raise fail(SHAPE_UNKNOWN, shape.span)
     values = _arguments(name, shape.call, shape.span)
-    if strategy != KEEP_STRATEGY and strategy_shapes().get(strategy) is None:
+    reads_nothing = strategy != KEEP_STRATEGY and strategy_shapes().get(strategy) is None
+    if reads_nothing and name != "text":
         raise fail(SHAPE_NOT_READ, shape.span, remove_as_hint(), strategy=strategy)
     if not admits(name, strategy):
         raise fail(
@@ -161,11 +174,9 @@ def lower_shape(
         entry.setdefault("provider_config", {}).update(values)
         spans[(*path, "provider_config", DATE_FORMAT)] = shape.call.positional[0].span
         return
-    entry["logical_type"] = name
-    entry["parse_format"] = {
-        "id": INTEGER_FORMAT if name == "integer" else DECIMAL_FORMAT,
-        **values,
-    }
+    spec = SHAPES[name]
+    entry["logical_type"] = spec.admitted
+    entry["parse_format"] = {"id": spec.format_id, **values}
     spans[(*path, "logical_type")] = shape.span
     spans[(*path, "parse_format")] = shape.span
 
@@ -190,17 +201,14 @@ def split_shape(column: dict[str, Any]) -> tuple[ShapeCall | None, dict[str, Any
             kept["provider_config"] = rest
         return ("date", [config[DATE_FORMAT]], {}), kept
     kind, parse = column.get("logical_type"), column.get("parse_format")
-    if (
-        kind not in ("integer", "decimal")
-        or not admits(kind, strategy)
-        or not isinstance(parse, dict)
-    ):
+    name = next((n for n, spec in SHAPES.items() if spec.format_id and spec.admitted == kind), None)
+    if name is None or not admits(name, strategy) or not isinstance(parse, dict):
         return None, column
     options: dict[str, Any] = {}
-    if kind == "integer" and parse == {"id": INTEGER_FORMAT}:
+    if name in ("integer", "text") and parse == {"id": SHAPES[name].format_id}:
         pass
     elif (
-        kind == "decimal"
+        name == "decimal"
         and set(parse) == {"id", "precision", "scale"}
         and parse["id"] == DECIMAL_FORMAT
         and type(parse["precision"]) is int
@@ -219,7 +227,7 @@ def split_shape(column: dict[str, Any]) -> tuple[ShapeCall | None, dict[str, Any
         return None, column
     gone = {"logical_type", "parse_format", "error_policy"}
     kept = {key: item for key, item in column.items() if key not in gone}
-    return (kind, [], options), kept
+    return (name, [], options), kept
 
 
 __all__ = ["SHAPES", "admits", "lower_shape", "split_shape", "strategy_shapes"]
