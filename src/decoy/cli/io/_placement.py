@@ -55,9 +55,8 @@ from decoy.cli.io._layout_errors import (
     flag_nul,
     run_id_folder,
 )
-from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
+from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
-from decoy.cli.io._source_facts import protected_inputs
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -429,26 +428,6 @@ def fixed_target_overwrites(config_dict: dict, directory: Path) -> list[tuple[st
     return found
 
 
-def planned_outputs(
-    config: Path, config_dict: dict, placement: OutputPlacement, where: Path | None
-) -> tuple[tuple[RunOutput, ...], tuple[tuple[Label, Path], ...]]:
-    """The files this run writes under `where`, and the files no output may be written onto.
-
-    The one inventory for the gate and for the early `--result` writer, with the route's own
-    `strict` and batch folder, so both reserve the same names."""
-    fixed = placement.directory if placement.kind == "fixed" else None
-    root = delivery_root(config_dict, fixed)
-    written = run_outputs(
-        config_dict,
-        placement,
-        config,
-        where,
-        strict=strict_route(root),
-        batch=batch_folder(root),
-    )
-    return written, protected_inputs(config, config_dict, placement.inputs, placement.secret_ref)
-
-
 def layout_issues(
     config: Path, config_dict: dict, placement: OutputPlacement = OutputPlacement()
 ) -> list[tuple[Loc | None, LayoutError]]:
@@ -563,6 +542,8 @@ def layout_issues(
         issues.append((None, SIDE_FILE_IN_OUT.error(flag=flag, base=Phrase.PROJECT_OUT)))
     if not issues:
         where = folder if fixed is not None else folder and folder / "<run-id>"
+        from decoy.cli.io._planned import planned_outputs  # it imports this module
+
         written, protected = planned_outputs(config, config_dict, placement, where)
         clash = resolved_output_collisions(written, protected, placement.library)
         on_source = output_over_source(written, protected)

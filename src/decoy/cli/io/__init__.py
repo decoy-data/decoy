@@ -184,7 +184,7 @@ from decoy.cli.io._placement import DeliveryRoot as DeliveryRoot
 from decoy.cli.io._placement import Split as Split
 from decoy.cli.io._placement import delivery_root as delivery_root
 from decoy.cli.io._placement import overlaps_root as overlaps_root
-from decoy.cli.io._placement import planned_outputs as planned_outputs
+from decoy.cli.io._planned import planned_outputs as planned_outputs
 from decoy.cli.io._pointer import read_latest as read_latest
 from decoy.cli.io._project import (
     DECOY_DIR,

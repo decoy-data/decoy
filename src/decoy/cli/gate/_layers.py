@@ -472,10 +472,9 @@ def _run_compile_layer(
 
     findings: list[GateFinding] = []
 
-    # A `cardinality_mode: unique` column needs profile data for the pool-capacity
-    # pre-flight, which a no-profile compile cannot run, and a profiled run accepts it. So
-    # the aggregate gate skips the compile for it with a warning;
-    # `validate compile --no-profile` keeps its error.
+    # A `cardinality_mode: unique` column needs profile data for the pool-capacity pre-flight,
+    # which a no-profile compile cannot run, and a profiled run accepts it. So the aggregate gate
+    # skips the compile for it with a warning; `validate compile --no-profile` keeps its error.
     unique_column = find_first_unique_column(raw)
     if unique_column is not None:
         findings.append(
