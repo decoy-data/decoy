@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from decoy.cli.gate import capacity_codes, source_file_refusal
+from decoy.cli.gate import capacity_codes, source_file_refusal, source_file_text
 from decoy.cli.gate._place import config_place
 from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import (
@@ -177,7 +177,9 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         return
     except PipelineValidationError as exc:
         # The engine's one declared-column check, with the code `decoy run` gives.
-        line = source_file_refusal(exc, exc.table or _refused_source(raw))
+        line = source_file_text(exc, raw, config_path.parent) or source_file_refusal(
+            exc, exc.table or _refused_source(raw)
+        )
         if line is None:
             raise
         acc.add_fail(

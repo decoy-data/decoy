@@ -1,0 +1,152 @@
+"""The column and the next step for a run that stops on the data.
+
+Names shown are the job's own, and counts. A cell value and a filter's text are never read into
+the message.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast
+
+from decoy._safe_messages import joined
+from decoy._safe_slots import count_slot, name_slot
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
+Step = tuple["SafeText", "SafeText"]
+
+
+def next_step(exc: BaseException, config: dict[str, Any] | None) -> "Step | None":
+    """The error and hint texts for `exc`, or None when the run's own texts stay."""
+    from decoy_engine import reasons
+    from decoy_engine.errors import RowErrorsFailedError
+
+    tables = [t for t in (config or {}).get("tables") or [] if isinstance(t, dict)]
+    if isinstance(exc, RowErrorsFailedError):
+        return _row_errors(exc, tables)
+    code = str(getattr(exc, "code", ""))
+    if code == str(reasons.runtime.FILTER_EXPRESSION_ERROR):
+        return _filter(tables)
+    if code == str(reasons.runtime.FPE_UNENCRYPTABLE_DOMAIN):
+        return _short_value(tables, getattr(exc, "strategy", None))
+    return None
+
+
+def _typed(text: object) -> "SafeText":
+    return cast("SafeText", text)
+
+
+def _columns(tables: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
+    return [
+        (str(t.get("name")), c)
+        for t in tables
+        for c in t.get("columns") or []
+        if isinstance(c, dict)
+    ]
+
+
+def _row_errors(exc: BaseException, tables: list[dict[str, Any]]) -> "Step | None":
+    from decoy_engine.safe_output import SafeText
+
+    records = getattr(exc, "records", ())
+    if not records:
+        return None
+    table, column = sorted((r.table, r.column) for r in records)[0]
+    rows = len([r for r in records if (r.table, r.column) == (table, column)])
+    rule = next((c for t, c in _columns(tables) if t == table and c.get("name") == column), {})
+    strategy = rule.get("strategy")
+    if not isinstance(strategy, str):
+        return None
+    names = {"table": name_slot(table), "column": name_slot(column)}
+    names["strategy"] = name_slot(strategy)
+    counts = {"rows": count_slot(rows)}
+    if rows == 1:
+        error = SafeText.literal_template(
+            "Table '{table}', column '{column}': {rows} row holds a value that `{strategy}` "
+            "cannot use.",
+            names=names,
+            counts=counts,
+        )
+    else:
+        error = SafeText.literal_template(
+            "Table '{table}', column '{column}': {rows} rows hold a value that `{strategy}` "
+            "cannot use.",
+            names=names,
+            counts=counts,
+        )
+    if strategy == "date_shift":
+        hint = SafeText.const(
+            "Check that `provider_config.date_format` matches the values, or fix those values."
+        )
+    else:
+        hint = SafeText.const("Fix those values or change the column's rule.")
+    return _typed(error), _typed(hint)
+
+
+def _filter(tables: list[dict[str, Any]]) -> "Step | None":
+    from decoy_engine.safe_output import SafeText
+
+    filtered = [
+        str(t.get("name"))
+        for t in tables
+        if any(isinstance(s, dict) and s.get("op") == "filter" for s in t.get("transforms") or [])
+    ]
+    if not filtered:
+        return None
+    if len(filtered) == 1:
+        error = SafeText.literal_template(
+            "The filter of table '{table}' could not be evaluated.",
+            names={"table": name_slot(filtered[0])},
+        )
+    else:
+        listed = joined([_named(name) for name in filtered])
+        error = SafeText.literal_template(
+            "A filter could not be evaluated. The tables with a filter are {tables}.",
+            texts={"tables": listed},
+        )
+    hint = SafeText.const(
+        "Check that each column the filter names is in the table. A column from a CSV file is "
+        "text: compare it with a quoted word (text order), or declare its type to compare numbers."
+    )
+    return _typed(error), _typed(hint)
+
+
+def _named(name: str) -> "SafeText":
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(SafeText.literal_template("{name}", names={"name": name_slot(name)}))
+
+
+def _short_value(tables: list[dict[str, Any]], strategy: object) -> "Step | None":
+    from decoy_engine.safe_output import SafeText
+
+    if strategy != "fpe":
+        return None
+    found = [
+        _typed(
+            SafeText.literal_template(
+                "{table}.{column}",
+                names={"table": name_slot(table), "column": name_slot(str(rule.get("name")))},
+            )
+        )
+        for table, rule in _columns(tables)
+        if rule.get("strategy") == "fpe"
+    ]
+    if not found:
+        return None
+    if len(found) == 1:
+        error = SafeText.literal_template(
+            "A value in an `fpe` column is too short to encrypt. The `fpe` column is {columns}.",
+            texts={"columns": found[0]},
+        )
+    else:
+        error = SafeText.literal_template(
+            "A value in an `fpe` column is too short to encrypt. The `fpe` columns are {columns}.",
+            texts={"columns": joined(found)},
+        )
+    hint = SafeText.const(
+        "`fpe` needs at least 6 digits, or as many characters of its charset as give a million "
+        "combinations. Use `hash` or `redact` for a column with short values."
+    )
+    return _typed(error), _typed(hint)
