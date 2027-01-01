@@ -28,6 +28,8 @@ def _ctx(config: dict, **over) -> SimpleNamespace:
     base = {
         "vault_writer": None,
         "chunked": False,
+        "post_validation": False,
+        "fidelity": False,
         "config_dict": config,
         "sources": {},
         "layout": mock.Mock(),
@@ -74,9 +76,54 @@ def test_the_post_scan_arm_never_applies_to_chunked(chunked: bool) -> None:
     assert sink_unused_reason(_ctx(config, chunked=chunked)) == expected
 
 
-def test_a_relationship_config_keeps_the_sink_out() -> None:
-    config = {**_targets(t="t.csv"), "relationships": [{"parent": "a", "child": "b"}]}
-    assert sink_unused_reason(_ctx(config)) == "run.sink_unused.post_scan"
+def _linked_ctx(key_type: pa.DataType = pa.string(), **over) -> SimpleNamespace:
+    """Parent `a` and child `b`, both keys hashed, as the predicate reads a job."""
+    hashed = {"strategy": "hash", "namespace": "k"}
+    config = {
+        **_targets(a="a.csv", b="b.csv"),
+        "tables": [
+            {"name": "a", "columns": [{"name": "id", **hashed}]},
+            {"name": "b", "columns": [{"name": "a_id", **hashed}]},
+        ],
+        "relationships": [
+            {
+                "parent": {"table": "a", "columns": ["id"]},
+                "children": [{"table": "b", "columns": ["a_id"]}],
+            }
+        ],
+    }
+    sources = {
+        "a": pa.table({"id": pa.array([], key_type)}),
+        "b": pa.table({"a_id": pa.array([], key_type)}),
+    }
+    return _ctx(config, sources=sources, **over)
+
+
+def test_a_linked_job_the_engine_can_check_passes_the_sink_and_asks() -> None:
+    ctx = _linked_ctx()
+    assert sink_unused_reason(ctx) is None
+    sink = open_target_sink(ctx)
+    assert sink is not None and sink.gate_checks_written_keys is True
+
+
+@pytest.mark.parametrize(
+    "ctx",
+    [
+        _linked_ctx(pa.float64()),
+        _linked_ctx(post_validation=True),
+        _linked_ctx(fidelity=True),
+    ],
+    ids=["float_keys", "check_output", "fidelity"],
+)
+def test_a_linked_job_outside_the_check_keeps_the_sink_out(ctx: SimpleNamespace) -> None:
+    assert sink_unused_reason(ctx) == "run.sink_unused.post_scan"
+
+
+@pytest.mark.parametrize("case", ["chunked_linked", "unlinked"])
+def test_no_check_is_asked_for(case: str) -> None:
+    ctx = _linked_ctx(chunked=True) if case == "chunked_linked" else _ctx(_targets(t="t.csv"))
+    sink = open_target_sink(ctx)
+    assert sink is not None and sink.gate_checks_written_keys is False
 
 
 def test_an_unsupported_streaming_format_keeps_the_sink_out() -> None:

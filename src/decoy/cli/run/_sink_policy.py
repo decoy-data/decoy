@@ -47,8 +47,9 @@ def sink_unused_reason(ctx: RunContext) -> str | None:
     config = ctx.config_dict
     if ctx.vault_writer is not None:
         return VAULT
-    # With a sink the engine writes no post-scan report, so the gate would withhold a clean run.
-    if post_scan_gate_applies(config) and not ctx.chunked:
+    # With a sink the engine reads nothing back, so the post-scan gate would withhold a clean
+    # run, except for a linked job whose keys it can check as they are written.
+    if post_scan_gate_applies(config) and not ctx.chunked and not _keys_checkable(ctx):
         return POST_SCAN
     if any(i.code == _STREAMING_UNSUPPORTED for i in target_format_issues(config, chunked=True)):
         return TARGET_FORMAT
@@ -62,6 +63,18 @@ def sink_unused_reason(ctx: RunContext) -> str | None:
     ):
         return CLOUD
     return None
+
+
+def _keys_checkable(ctx: RunContext) -> bool:
+    """A linked job the engine can write to the sink and still check before publishing."""
+    from decoy_engine.config import written_keys_admitted
+
+    return written_keys_admitted(
+        ctx.config_dict,
+        ctx.sources,
+        post_validation=ctx.post_validation,
+        fidelity_report=ctx.fidelity,
+    )
 
 
 def _large_text_parquet(ctx: RunContext) -> bool:
@@ -103,7 +116,13 @@ def open_target_sink(ctx: RunContext) -> TargetSink | None:
         note_cleanup(ctx)  # the spill arena could not be removed: the one cleanup warning
 
     ctx._target_sink = TargetSink(
-        ctx._sink, ctx.config_dict, ctx.layout, ctx._published, retained, chunked=ctx.chunked
+        ctx._sink,
+        ctx.config_dict,
+        ctx.layout,
+        ctx._published,
+        retained,
+        chunked=ctx.chunked,
+        check_keys=not ctx.chunked and _keys_checkable(ctx),
     )
     return ctx._target_sink
 
