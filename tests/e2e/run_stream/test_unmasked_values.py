@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
@@ -25,7 +24,7 @@ MAIL = "zz.person@example.test"
 IBAN = "DE89370400440532013000"
 
 
-def _pipeline(folder: Path, rows: list[str], columns: list[dict], **extra: Any) -> Path:
+def _pipeline(folder: Path, rows: list[str], columns: list[dict], unlisted: str = "") -> Path:
     (folder / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
     (folder / "people.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     config = {
@@ -36,8 +35,9 @@ def _pipeline(folder: Path, rows: list[str], columns: list[dict], **extra: Any) 
         "targets": {
             "people": {"type": "file", "format": "csv", "path": str(folder / "people.out.csv")}
         },
-        **extra,
     }
+    if unlisted:
+        config["global_settings"]["unconfigured_column_policy"] = unlisted
     path = folder / "p.yaml"
     path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     return path
@@ -97,7 +97,8 @@ def test_every_surface_names_the_column_and_counts_rows(
     assert (machine.exit_code, human.exit_code) == (0, 0), machine.output + human.output
     assert _found(json.loads(machine.stdout)["warnings"]) == WANTED
     counted = [w for w in json.loads(document.read_text())["warnings"] if w["code"] == FOUND]
-    assert sorted(w["count"] for w in counted) == [1, 2]
+    # The run result counts per column: both kinds' rows together.
+    assert [w["count"] for w in counted] == [3]
     text = " ".join(human.output.split())
     assert "column note is passed through and holds an email address in 1 row" in text
     assert "column note is passed through and holds an IBAN in 2 rows" in text
@@ -106,9 +107,7 @@ def test_every_surface_names_the_column_and_counts_rows(
 
 
 def test_a_column_the_pipeline_does_not_name_is_shown_by_position(tmp_path: Path) -> None:
-    pipeline = _pipeline(
-        tmp_path, ["id,extra", f"1,{MAIL}"], [_hash("id")], unconfigured_column_policy="warn"
-    )
+    pipeline = _pipeline(tmp_path, ["id,extra", f"1,{MAIL}"], [_hash("id")], unlisted="warn")
 
     result = _run(pipeline, "--json")
 

@@ -6,7 +6,7 @@ counts rows, and reports them for the tables that went out. It never stops or ch
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from decoy._safe_messages import name_text, render
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from decoy.cli.run._context import RunContext
 
 # Rows turned into Python text at a time, so memory does not grow with the table.
-_SLICE_ROWS = 50_000
+_BATCH_ROWS = 50_000
 _INCOMPLETE = "The check of passed-through columns did not finish."
 
 
@@ -45,18 +45,26 @@ class UnmaskedCounter:
             self.failed = True
 
     def _count(self, table: str, data: pa.Table | pa.RecordBatch) -> None:
+        import pyarrow as pa
         from decoy_engine.detection import contains_email, contains_iban
-        from decoy_engine.plan.column_access import passthrough_columns
+        from decoy_engine.verification import passthrough_columns
 
         left = passthrough_columns(self._config, table, data.schema.names)
-        for position, field in enumerate(data.schema):
-            if field.name not in left or not _is_text(field.type):
-                continue
-            for cells in _slices(data.column(position)):
+        text = [
+            (position, field.name)
+            for position, field in enumerate(data.schema)
+            if field.name in left and _is_text(field.type)
+        ]
+        if not text:
+            return
+        rows = pa.Table.from_batches([data]) if isinstance(data, pa.RecordBatch) else data
+        for batch in rows.to_batches(max_chunksize=_BATCH_ROWS):
+            for position, name in text:
+                cells = batch.column(position).to_pylist()
                 for kind, holds in (("email", contains_email), ("iban", contains_iban)):
                     hits = sum(1 for cell in cells if cell is not None and holds(cell))
                     if hits:
-                        key = (table, position, field.name, kind)
+                        key = (table, position, name, kind)
                         self.rows[key] = self.rows.get(key, 0) + hits
 
 
@@ -66,11 +74,6 @@ def _is_text(arrow_type: pa.DataType) -> bool:
     if pa.types.is_dictionary(arrow_type):
         arrow_type = arrow_type.value_type
     return pa.types.is_string(arrow_type) or pa.types.is_large_string(arrow_type)
-
-
-def _slices(column: pa.Array | pa.ChunkedArray) -> Iterator[list]:
-    for start in range(0, len(column), _SLICE_ROWS):
-        yield column.slice(start, _SLICE_ROWS).to_pylist()
 
 
 def unmasked_counter(ctx: RunContext) -> UnmaskedCounter:
