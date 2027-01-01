@@ -98,7 +98,11 @@ Memory: this job may need about 4.6 GB and this computer has 8.0 GB. The run goe
 ```
 
 The figure is an estimate, and the job still runs. The line is also among the warnings of `--json`,
-the run result and the run card. `decoy run --explain-plan` shows it without running the job, and
-`decoy validate` shows it when it can tell without reading a table whole. A Parquet source that a
-generate table declares is read before the line.
+the run result and the run card. `decoy run --explain-plan` shows it without running the job.
+`decoy validate` gives memory advice for Parquet sources, whose row counts it can take without
+reading the data.
+
+Some data is read before the line. A pre-scan (`scan before(...)`) reads a sample of rows. A
+`--duckdb-source` query is copied, in pieces, to a temporary snapshot. A Parquet source that a
+generate table declares is read whole.
 

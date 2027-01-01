@@ -257,9 +257,9 @@ def with_memory_finding(result: GateResult, config_path: Path) -> GateResult:
 
 
 def _check_memory(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulator) -> None:
-    """Warn when the job may need more memory than there is. It reads no table whole and writes
-    no row: a job whose assessment would need either is not assessed, and neither is one that
-    cannot be planned here (the other checks report why)."""
+    """Warn when the job may need more memory than there is. It makes no pass over a source and
+    writes no row: a job whose assessment would need either is not assessed, and neither is one
+    that cannot be planned here (the other checks report why)."""
     from decoy_engine import DecoyError, explain_pipeline
 
     from decoy.cli._sources import declared_sources, resolved_source_config
@@ -295,15 +295,17 @@ def _check_memory(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulato
 
 
 def _needs_the_data(config: dict[str, Any]) -> bool:
-    """Whether planning the run reads a table whole or stages rows: a subset, a table transform,
-    a declared column the run holds, or a source that a generate table declares."""
+    """Whether planning the run reads through a source or stages rows: a source that is not
+    Parquet (only a Parquet footer gives the row facts without a pass), a subset, a table
+    transform, a declared column the run holds, or a source that a generate table declares."""
     from decoy_engine.config import generate_columns_of
     from decoy_engine.declared_casting import declared_needs_resident
 
     tables = config.get("tables") or []
     sources = config.get("sources") or {}
     return bool(
-        config.get("subset")
+        any(source.get("format") != "parquet" for source in sources.values())
+        or config.get("subset")
         or any(table.get("transforms") for table in tables)
         or declared_needs_resident(config)
         or any(generate_columns_of(t) and t.get("name") in sources for t in tables)
