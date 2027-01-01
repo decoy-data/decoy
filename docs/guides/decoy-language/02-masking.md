@@ -91,6 +91,9 @@ Use `as text` when such a word is data, for example `NA` as a country code (Nami
 unit. The word is then kept by `passthrough` and masked by a rule such as `redact`, and an empty
 field stays empty. A strategy that reads a date or a number takes no `as text`.
 
+`as text` and `as integer` columns also run with `--chunked`; `as decimal(...)` columns do not
+([details](06-from-yaml.md#typed-columns-with---chunked)).
+
 The engine decides which strategy reads which shape. `as integer` on `hash` is `lang.shape_not_read`,
 `as integer` on `date_shift` is `lang.shape_wrong_family`, and writing `date_format: ...` next to
 `as date(...)` is `lang.option_repeated`. A column from a typed source such as Parquet needs no

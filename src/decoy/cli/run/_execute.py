@@ -83,7 +83,7 @@ _CHUNKED_INTEGRITY_MESSAGE = fallback_text(
 def _refuse_chunked_stream_unavailable(validated: dict) -> None:
     """Raise the engine's `runtime.streaming_unavailable` for a config strict stream cannot take.
 
-    `stream_precheck` is the engine's own config-only predicate (declared casting keeps the
+    `stream_precheck` is the engine's own config-only predicate (some declared types keep the
     output resident), so the refusal here and the one `run_pipeline` would raise cannot differ.
     It reads no data, so it runs before DuckDB staging, pre-scan or any profile.
     """

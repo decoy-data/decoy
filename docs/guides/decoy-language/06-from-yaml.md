@@ -134,6 +134,16 @@ In the language: `units as text : passthrough`. `sentinel_to_null` works with it
 A column with no `logical_type` reads such words as empty cells, as before. An `as date("...")` clause
 sets the date format and declares no `logical_type`.
 
+## Typed columns with --chunked
+
+`decoy run --chunked` takes a column whose `logical_type` is `string`, `integer` or `date`
+(`as text` and `as integer` in a `.decoy` file), with `error_policy` `fail` or `null`. The values
+and counts are the same as without `--chunked`. A value that fails late in the file stops the run,
+and nothing is written.
+
+A `decimal` or `currency` type, `error_policy: quarantine` and `output_format` need the whole
+table. `--chunked` refuses them with `streaming_unavailable`, so run such a file without it.
+
 ## Options of a column group
 
 The columns of a `coherent_with` group share their options: an option written on any one of them
