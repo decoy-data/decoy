@@ -36,13 +36,16 @@ def _check_memory(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulato
             engine_version=__version__,
             base_dir=base_dir,
             tuning=RunTuning(resident_fallback=True),
-            **_planned_sink(raw, lazy),
+            **(sink := _planned_sink(raw, lazy)),
         )
     except (DecoyError, OSError, ValueError):
         return
     memory = getattr(plan, "memory", None)
     # A provisional answer may turn out to be a job that fits: `validate` says nothing then.
-    if memory is None or not plan.memory_notice_due or plan.memory_notice_provisional:
+    # The engine also calls it provisional when it got no sink; a run that passes none has
+    # settled that, so only a pending measurement is open.
+    unsure = plan.memory_notice_provisional if sink else plan.probe_required
+    if memory is None or not plan.memory_notice_due or unsure:
         return
     said = memory_text(
         memory["need_bytes"],

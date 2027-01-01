@@ -6,10 +6,13 @@ tests give the engine a very small limit, so an ordinary shuffle job is such a j
 
 from __future__ import annotations
 
+import functools
 import json
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from typer.testing import CliRunner
 
@@ -147,3 +150,68 @@ def test_the_memory_warning_changes_no_exit_code(
     result = _run(tmp_path, command, "--fail-on-warning", "--json")
     assert result.exit_code == EXIT_OK, result.output
     assert result.stdout.count(SAID) == 1, result.stdout
+
+
+def _linked(tmp_path: Path, **extra: Any) -> str:
+    ids = [str(i) for i in range(400)]
+    pq.write_table(pa.table({"pid": ids}), tmp_path / "parent.parquet")
+    pq.write_table(pa.table({"pid": ids}), tmp_path / "child.parquet")
+    key = {"name": "pid", "strategy": "hash", "namespace": "p", "deterministic": True}
+    names = ("parent", "child")
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 1, "mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": {
+            n: {"type": "file", "format": "parquet", "path": str(tmp_path / f"{n}.parquet")}
+            for n in names
+        },
+        "tables": [{"name": n, "columns": [key]} for n in names],
+        "relationships": [
+            {
+                "parent": {"table": "parent", "columns": ["pid"]},
+                "children": [{"table": "child", "columns": ["pid"]}],
+                "namespace": "p",
+                "orphan_policy": "preserve",
+            }
+        ],
+        "targets": {
+            n: {"type": "file", "format": "parquet", "path": f"{n}_out.parquet"} for n in names
+        },
+        **extra,
+    }
+    return str(_write(tmp_path, config))
+
+
+@pytest.fixture
+def disk_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send a small linked job to the disk route, as a large one goes there."""
+    import decoy_engine
+
+    plan = functools.partial(decoy_engine.explain_pipeline, out_of_core_threshold_rows=1)
+    monkeypatch.setattr("decoy_engine.explain_pipeline", plan)
+
+
+def test_a_linked_job_that_streams_to_its_targets_gets_no_warning(
+    tmp_path: Path, small: None, disk_route: None
+) -> None:
+    config = _linked(tmp_path)
+    before = sorted(p.name for p in tmp_path.iterdir())
+    result = runner.invoke(app, ["validate", config, "--json"])
+    assert result.exit_code == EXIT_OK, result.output
+    assert SAID not in result.stdout, result.stdout
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+    explained = runner.invoke(app, ["run", config, "--explain-plan", "--json"])
+    plan = json.loads(explained.stdout)["execution_plan"]
+    assert (plan["route"], plan["memory_notice_due"]) == ("out_of_core", False), plan
+
+
+def test_the_same_job_gets_one_where_the_run_cannot_stream(
+    tmp_path: Path, small: None, disk_route: None
+) -> None:
+    config = _linked(tmp_path, post_scan={"integrity": True})
+    result = runner.invoke(app, ["validate", config, "--json"])
+    assert result.exit_code == EXIT_OK, result.output
+    assert result.stdout.count(SAID) == 1, result.stdout
+    explained = runner.invoke(app, ["run", config, "--explain-plan", "--json"])
+    plan = json.loads(explained.stdout)["execution_plan"]
+    assert (plan["memory_notice_due"], plan["memory_notice_provisional"]) == (True, False), plan

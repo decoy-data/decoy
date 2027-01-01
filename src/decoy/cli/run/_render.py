@@ -29,6 +29,7 @@ from decoy.cli.run._outputs import (
 )
 from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
 from decoy.cli.run._result_file import store_record
+from decoy.cli.run._sink_policy import sink_unused_reason
 from decoy.ui import checks as check_results
 from decoy.ui import records
 from decoy.ui.card import render_card, render_table_lines
@@ -402,6 +403,10 @@ def finish_plan(ctx: RunContext, plan: PlanView) -> None:
     """End a `--explain-plan` run: print the plan and write nothing else."""
     document = _result.plan_document(ctx)
     fields = plan_fields(plan)
+    # A plan given no sink calls its memory answer provisional; for a run that passes none, that
+    # is settled, and only a pending measurement is open.
+    if sink_unused_reason(ctx) is not None:
+        fields["memory_notice_provisional"] = fields["probe_required"]
     if ctx.state.mode is OutputMode.json:
         payload = {
             "command": "run",
