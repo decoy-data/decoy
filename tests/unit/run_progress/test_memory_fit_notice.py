@@ -22,7 +22,7 @@ CODE = str(route.MEMORY_MAY_NOT_FIT)
 GIB = 2**30
 HOST = (
     "Memory: this job may need about 4.6 GB and this computer has 8.0 GB. "
-    "It may be stopped before it ends.\n"
+    "The run goes on, but it may be stopped before it ends.\n"
 )
 
 
@@ -71,7 +71,7 @@ def test_a_container_limit_is_named_as_the_container() -> None:
     memory_fit_notice(state)(_event(reason=_record(counts)))
     assert err.getvalue() == (
         "Memory: this job may need about 3.0 GB and this container allows 2.0 GB. "
-        "It may be stopped before it ends.\n"
+        "The run goes on, but it may be stopped before it ends.\n"
     )
 
 

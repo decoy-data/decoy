@@ -136,3 +136,13 @@ def test_an_input_over_the_limit_is_refused_as_capacity_with_its_text(
     result = _run(tmp_path, ["run"])
     assert result.exit_code == EXIT_CAPACITY, result.output
     assert "input of this linked job alone is larger than the memory" in result.output
+
+
+@pytest.mark.parametrize("command", [["validate"], ["validate", "preflight"]])
+def test_the_memory_warning_changes_no_exit_code(
+    tmp_path: Path, small: None, command: list[str]
+) -> None:
+    """A job that passes today passes with the warning, `--fail-on-warning` included."""
+    result = _run(tmp_path, command, "--fail-on-warning", "--json")
+    assert result.exit_code == EXIT_OK, result.output
+    assert result.stdout.count(SAID) == 1, result.stdout

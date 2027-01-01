@@ -251,7 +251,7 @@ def memory_text(need: int, limit: int, *, container: bool, due: bool) -> SafeTex
     if not due:
         return text
     return SafeText.literal_template(
-        "{said} It may be stopped before it ends.", texts={"said": text}
+        "{said} The run goes on, but it may be stopped before it ends.", texts={"said": text}
     )
 
 
