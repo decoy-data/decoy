@@ -45,6 +45,8 @@ _STDERR_LINE = re.compile(
 )
 _HEX12 = re.compile(r"\b[0-9a-f]{12}\b")
 _BOX = re.compile(r"[\u2500-\u257f]")
+# The machine's own memory in the memory line. The job's need beside it stays as recorded.
+_HOST_MEMORY = re.compile(r"(this computer has|this container allows) \d+\.\d GB")
 _VERSION_TEXT = re.compile(
     r"(\b(?:engine|cli|registry|producer)_version\b['\"]?:?\s*['\"]?)[\w.+\-]+"
 )
@@ -167,6 +169,7 @@ def _scrub_text(text: str, root: Path) -> str:
         text = text.replace(spelling, T_ROOT)
     text = _UUID.sub(T_ID, text)
     text = _ISO.sub(T_TIME, text)
+    text = _HOST_MEMORY.sub(r"\1 <ram> GB", text)
     return _SECONDS.sub(T_SECONDS, text)
 
 
