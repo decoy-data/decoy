@@ -185,6 +185,8 @@ pipeline {
   `constant(value)`, `reference(table, column)`, `distribution(family)`, `lookup(...)`,
   `statistical(snapshot_file)`, `windowed_date(anchor, max_days)`, `grouped_series(group_by, order_by)`,
   `group_key(group_by)`, `derived_aggregate(op, column)`, `formula(formula)`.
+- `derived_aggregate`: `sum` and `mean` take a number column, `min` and `max` also a date, `count`
+  any column.
 - `name <- table.column` draws values from another generated table. `name = <expression>` is a
   computed column. `unique (a, b)` stops a pair of reference columns repeating.
 - A masked table cannot hold a generator; use a `generate` block.

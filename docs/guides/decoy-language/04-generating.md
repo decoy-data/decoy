@@ -37,6 +37,16 @@ pipeline {
 | `name <- table.column` | A value drawn from another generated table, so the tables join |
 | `name = expression` | A value computed from the columns above it |
 
+`derived_aggregate(op, column)` needs a column it can calculate with: `sum` and `mean` take
+numbers, `min` and `max` also dates, and `count` takes every column.
+
+- A generated source column: use a generator of numbers, such as `sequence(1)`. For text that holds
+  numbers, set `output_type: int` for whole numbers, or `output_type: "decimal(2)"`, and choose
+  as many places as your numbers have.
+- A masked source column: declare it, as in `amount as integer : passthrough` or
+  `amount as decimal(precision: 38, scale: 0) : passthrough`. A date column for `min` and `max` is
+  declared in YAML, with `logical_type: date` and `parse_format: {id: date/iso8601/v1}`.
+
 A `name = expression` of a generate table has the functions `concat`, `slice`, `days_between`, `if`
 and `case_when`. A `where` or `name = ...` line of a masked table does not: there, join text with `+`.
 
