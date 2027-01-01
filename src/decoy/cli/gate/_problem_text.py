@@ -18,7 +18,7 @@ class _CodedProblem(Protocol):
     def code(self) -> str: ...
 
 
-def problem_text(problem: _CodedProblem) -> SafeText:
+def problem_text(problem: _CodedProblem, config: object = None) -> SafeText:
     """The text of one config problem: its code's fixed catalog summary, never the engine's prose.
 
     The engine writes a table, column or source name into the prose of some refusals, so only
@@ -33,6 +33,13 @@ def problem_text(problem: _CodedProblem) -> SafeText:
     from decoy._text_codes import is_checked_text_code
 
     code = str(problem.code)
+    location = getattr(problem, "location", None)
+    if config is not None and isinstance(location, str):
+        from decoy.cli.gate._loader_text import loader_text
+
+        named = loader_text(code, location, config)
+        if named is not None:
+            return named
     if is_checked_text_code(code) and isinstance(problem, ConfigProblem) and problem.safe:
         return place_text(problem.safe(), problem.position)
     namespace, _, rest = code.partition(".")
@@ -57,7 +64,7 @@ def schema_refusal_text(refusal: PipelineConfigError, config: object) -> SafeTex
 
     parts: list[SafeText] = []
     for problem in refusal.problems:
-        text = checked(problem_text(problem), site="cli.schema_refusal", exc=refusal)
+        text = checked(problem_text(problem, config), site="cli.schema_refusal", exc=refusal)
         place = Loc.parse(problem.location, config)
         if place is not None:
             text = cast(

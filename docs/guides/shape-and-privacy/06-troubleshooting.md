@@ -112,10 +112,10 @@ The `snapshot_file` path does not exist or is not valid JSON. A relative path
 is read from the folder of the pipeline file, not from the folder you ran the
 command in.
 
-### "The config has an error at this place. (tables[0].columns[5]...)"
+### "Unknown key `...` in table '...', column '...'"
 
-A strategy option is at the wrong level. Options such as `width`, `min_days`,
-`max_days` and `date_format` go under `provider_config:`.
+A key is misspelled, or an option is at the wrong level. Options such as `width`,
+`min_days`, `max_days` and `date_format` go under `provider_config:`.
 
 ## Surprising results
 

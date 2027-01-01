@@ -11,6 +11,21 @@ from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import _PreflightAccumulator
 
 
+def _refused_by_policy(raw: dict[str, Any], acc: _PreflightAccumulator) -> bool:
+    """Record a setting the CLI does not have yet; no source is read after one."""
+    from decoy.cli.gate import quarantine_findings
+
+    refused = quarantine_findings(raw)
+    for finding in refused:
+        acc.add_fail(
+            name="config.policy",
+            message=finding.message,
+            location=finding.location,
+            code=finding.code,
+        )
+    return bool(refused)
+
+
 def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulator) -> None:
     """Check that every declared source file exists and is readable.
 
