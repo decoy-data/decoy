@@ -58,8 +58,8 @@ def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | No
         return _typed(
             SafeText.literal_template(
                 "Table '{table}': a row in the source file has a different number of cells than "
-                "the file has columns. Look for a delimiter inside a value that has no quotes "
-                "around it.",
+                "the file has columns. Look for a missing delimiter, or for a delimiter inside "
+                "a value that has no quotes around it.",
                 names=names,
             )
         )

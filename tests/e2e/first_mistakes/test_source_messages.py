@@ -32,7 +32,8 @@ CASES: dict[str, tuple[dict[str, Any], str, str]] = {
         job(),
         f"email\n{D}@x.com,{D}\n",
         "Table 't': a row in the source file has a different number of cells than the file has "
-        "columns. Look for a delimiter inside a value that has no quotes around it.",
+        "columns. Look for a missing delimiter, or for a delimiter inside a value that has no "
+        "quotes around it.",
     ),
 }
 
