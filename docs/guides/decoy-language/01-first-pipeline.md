@@ -82,7 +82,7 @@ rules and `when` over CSV, gzipped CSV, Parquet, fixed-width and DuckDB sources.
 
 These jobs hold a whole table, or their output, in memory:
 
-- linked tables, unless they can be written as they are read
+- linked tables
 - `filter`, added or dropped columns, `sort` and removing duplicates
 - calculated columns: formula, derived and nested JSON
 - shuffle, sums, grouped values and ZIP groups
