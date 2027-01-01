@@ -28,7 +28,7 @@ from decoy.cli.io import (
     same_path,
 )
 from decoy.cli.report._identity import source_identity_findings
-from decoy.cli.report._rows import lost_rows_line, not_compared_columns, note_rows
+from decoy.cli.report._rows import Uncompared, lost_rows_line, note_rows, tally
 from decoy.cli.report._shared import _write_out
 from decoy.operands import TABLE_NAME_REFUSED, operand_refused, operand_text
 from decoy.ui.output import (
@@ -114,22 +114,6 @@ def _warn_source_mismatch(
         )
 
 
-def _take_value_checks(report: dict, typed: dict) -> None:
-    """Put the foreign key and policy findings of the typed comparison into `report` and count
-    the severities again."""
-    from decoy_engine.verification.postmask import severity_counts
-
-    for bucket in ("fk_preservation", "policy_validation"):
-        report[bucket] = typed[bucket]
-    found = (
-        finding["severity"]
-        for bucket in ("residual_pii", "fk_preservation", "policy_validation")
-        for finding in report[bucket]
-    )
-    counts = ("pass_count", "warning_count", "fail_count", "error_count")
-    report.update(zip(counts, severity_counts(found), strict=True))
-
-
 def _check_files(
     state: OutputState,
     source: Path,
@@ -138,8 +122,8 @@ def _check_files(
     config: dict,
     source_dir: Path,
     config_sha: str | None,
-) -> dict:
-    """The report of the two files. `config_sha` is None for a call without `--config`, which has
+) -> tuple[dict, Uncompared]:
+    """The report of the two files, and the passthrough columns it says were not compared. `config_sha` is None for a call without `--config`, which has
     no policy or foreign key check. A source the declaration refuses is a `ReportSourceError`."""
     from decoy_engine.verification.postmask import run_post_mask
 
@@ -159,8 +143,9 @@ def _check_files(
     )
     report["config_sha256"] = config_sha
     if config_sha is None:
-        note_rows(report, table, len(before), len(after))
-        return report
+        uncompared = note_rows(report, table, len(before), len(after))
+        tally(report, uncompared)
+        return report, uncompared
     # The value checks compare typed cells, so `01` and `1` are one value; only the
     # detectors need the text.
     typed = run_post_mask(
@@ -168,7 +153,8 @@ def _check_files(
         output_frames={table: read_report_source(masked, config, source_dir, gated, written=True)},
         config=config,
     )
-    _take_value_checks(report, typed)
+    for bucket in ("fk_preservation", "policy_validation"):
+        report[bucket] = typed[bucket]
 
     # The columns some check compared with the source: the engine's detectors, then identity.
     compared = {f["column"] for f in report.get("residual_pii") or [] if f.get("source_compared")}
@@ -181,10 +167,7 @@ def _check_files(
         compared,
     )
     report["residual_pii"] = [*(report.get("residual_pii") or []), *unmasked]
-    for finding in unmasked:
-        key = f"{finding['severity']}_count"
-        report[key] = int(report.get(key) or 0) + 1
-    note_rows(
+    uncompared = note_rows(
         report,
         table,
         len(before),
@@ -192,7 +175,8 @@ def _check_files(
         compared=compared,
         subset_declared=bool(config.get("subset")),
     )
-    return report
+    tally(report, uncompared)
+    return report, uncompared
 
 
 def _integrity(
@@ -325,7 +309,7 @@ def _integrity(
 
         source_dir = config_path.parent if config_path else Path.cwd()
         try:
-            report = _check_files(
+            report, uncompared = _check_files(
                 state, source, masked, table_name, config_dict, source_dir, config_sha
             )
         except ReportSourceError as exc:
@@ -352,7 +336,7 @@ def _integrity(
                 },
             )
         elif state.mode is not OutputMode.quiet:
-            _render_summary(state, report, fail_count, error_count, exit_code)
+            _render_summary(state, report, uncompared, exit_code)
 
         if exit_code != 0:
             raise typer.Exit(code=exit_code)
@@ -379,9 +363,11 @@ def _integrity(
 
 
 def _render_summary(
-    state: OutputState, report: dict, fail_count: int, error_count: int, exit_code: int
+    state: OutputState, report: dict, uncompared: Uncompared, exit_code: int
 ) -> None:
     """The console summary of one post-scan report."""
+    fail_count = int(report.get("fail_count") or 0)
+    error_count = int(report.get("error_count") or 0)
     from decoy.ui.table import make_table
 
     # A 3-row summary, then the residual-PII rows. FK and policy findings
@@ -407,7 +393,7 @@ def _render_summary(
         f"error={error_count}"
     )
     state.console.print(counters)
-    if skipped := not_compared_columns(report):
+    if skipped := uncompared.shown:
         noun = "column" if skipped == 1 else "columns"
         state.console.print(f"{skipped} passthrough {noun} not compared with the source.")
     rows = report.get("row_counts")
