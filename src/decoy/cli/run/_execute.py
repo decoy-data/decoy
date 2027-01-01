@@ -1,10 +1,10 @@
 """How `decoy run` executes: the one `run_pipeline` call (plain, or `--chunked` as strict stream),
 and the source and target I/O."""
 
-from collections.abc import Mapping
+from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from decoy import _native_gate, _resources
 from decoy._safe_messages import FixedMessageError, fallback_text, name_text
@@ -48,7 +48,7 @@ from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unuse
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
-from decoy.ui.progress import memory_sentence
+from decoy.ui.progress import memory_event_text, memory_fit_notice
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -382,6 +382,25 @@ def pipeline_kwargs(ctx: RunContext) -> dict[str, Any]:
     return kwargs
 
 
+def memory_notice(ctx: RunContext) -> Callable[[object], None]:
+    """The run's consumer of the memory notice: print it as it arrives, and record it once as a
+    warning of the run, so a run that then fails still carries it. `--quiet` silences the line,
+    not the record."""
+    show = memory_fit_notice(ctx.state)
+
+    def on_event(event: object) -> None:
+        show(event)
+        said = memory_event_text(event)
+        if said is None:
+            return
+        from decoy_engine.reasons.route import MEMORY_MAY_NOT_FIT
+
+        if all(w["code"] != MEMORY_MAY_NOT_FIT for w in ctx._cli_warnings):
+            ctx.add_cli_warning(MEMORY_MAY_NOT_FIT, said)
+
+    return on_event
+
+
 def explain(ctx: RunContext) -> PlanView:
     """Plan the run the same call `execute` makes and return the engine's `RoutePlan`.
 
@@ -483,22 +502,8 @@ def execute(ctx: RunContext) -> None:
     if ctx._report_flags:
         ctx._report_quality_metrics = dict(result.quality_metrics)
     ctx._ev_timings = result.timings
-    ctx._ev_engine_warnings = _keep_warnings(ctx, result.quality_metrics, result.warnings)
+    ctx._ev_engine_warnings = result.warnings
     _deliver(ctx)
-
-
-def _keep_warnings(
-    ctx: RunContext, metrics: Mapping[str, object], warnings: tuple[Any, ...]
-) -> tuple[Any, ...]:
-    """The engine's `warnings`. A run that sent the memory notice also records it as a warning of
-    the run, so `--json`, the run result and the run card carry it once."""
-    memory = metrics.get("memory_notice")
-    if memory is not None:
-        from decoy_engine.reasons.route import MEMORY_MAY_NOT_FIT
-
-        said = memory_sentence(cast("Mapping[str, int]", memory), due=True)
-        ctx.add_cli_warning(MEMORY_MAY_NOT_FIT, said)
-    return warnings
 
 
 def execute_preview(ctx: RunContext) -> None:

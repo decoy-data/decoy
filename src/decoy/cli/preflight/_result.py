@@ -7,13 +7,14 @@ from typing import TYPE_CHECKING, Any
 
 from decoy._display import Loc
 from decoy._safe_messages import checked, render
+from decoy.cli.gate._messages import ADVICE_CODE, is_advice
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
 # The capacity check's name; `decoy.cli.gate` keys its chunked-route rule on it.
 CAPACITY_CHECK = "capacity.out_of_core_fk"
-MEMORY_CHECK = "capacity.memory"
+MEMORY_CHECK = ADVICE_CODE
 # A plan the engine cannot compile, found while pricing capacity. Not CAPACITY_CHECK, so the
 # chunked-route downgrade leaves it a FAIL.
 PLAN_UNCOMPILABLE_CHECK = "capacity.plan_uncompilable"
@@ -121,7 +122,7 @@ class _PreflightAccumulator:
     @property
     def has_warnings(self) -> bool:
         """A warning that `--fail-on-warning` counts; the memory line is advice only."""
-        return any(c.status == "warn" and c.name != MEMORY_CHECK for c in self.checks)
+        return any(c.status == "warn" and not is_advice(c.name) for c in self.checks)
 
     def to_dicts(self) -> list[dict[str, Any]]:
         return [c.to_dict() for c in self.checks]

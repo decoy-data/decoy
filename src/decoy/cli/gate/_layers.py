@@ -34,6 +34,7 @@ from decoy._safe_messages import (
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
+from decoy.cli.gate._messages import is_advice
 from decoy.cli.gate._place import config_place
 from decoy.cli.gate._problem_text import compile_warning_text, problem_text
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
@@ -767,7 +768,8 @@ def gate_exit_code(result: GateResult, fail_on_warning: bool) -> int:
         return EXIT_CAPACITY
     if any(f.severity == "error" for f in result.findings):
         return EXIT_INPUT
-    warned = (f.code for f in result.findings if f.severity == "warning")
-    if fail_on_warning and any(code != "capacity.memory" for code in warned):  # advice only
+    if fail_on_warning and any(
+        f.severity == "warning" and not is_advice(f.code) for f in result.findings
+    ):
         return EXIT_WARNINGS
     return EXIT_OK

@@ -6,6 +6,7 @@ from typing import Any
 
 from rich.text import Text
 
+from decoy.cli.gate import is_advice
 from decoy.cli.preflight._result import CAPACITY_CHECK, _PreflightAccumulator
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, is_reason_code
 from decoy.ui.theme import code, error, hint, success, warn
@@ -15,7 +16,7 @@ def _quiet_refusal(state: OutputState, acc: _PreflightAccumulator, fail_on_warni
     """The one line a refused preflight keeps under `--quiet`, as `validate` keeps it."""
     for status in ("fail", "warn") if fail_on_warning else ("fail",):
         for chk in acc.checks:
-            if chk.status == status:
+            if chk.status == status and not is_advice(chk.name):
                 reason = chk.code if is_reason_code(chk.code) else None
                 emit_error(state, "validate preflight", chk.message, code=reason)
                 return
@@ -41,7 +42,9 @@ def _emit_preflight_result(
             "config": config_str,
             "checks": acc.to_dicts(),
             "fail_count": sum(1 for c in acc.checks if c.status == "fail"),
-            "warn_count": sum(1 for c in acc.checks if c.status == "warn"),
+            "warn_count": sum(
+                1 for c in acc.checks if c.status == "warn" and not is_advice(c.name)
+            ),
             "pass_count": sum(1 for c in acc.checks if c.status == "pass"),
         }
         # A structured top-level `capacity` block, in addition to its entry

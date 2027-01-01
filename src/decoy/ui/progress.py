@@ -267,6 +267,20 @@ def memory_sentence(memory: Mapping[str, int], *, due: bool) -> str:
     return render(checked(text, site="ui.progress.memory_text"))
 
 
+def memory_event_text(event: object) -> str | None:
+    """The memory sentence for the engine's notice event, or None for any other event. The sizes
+    come from the event's reason record, which the engine checks."""
+    from decoy_engine.reasons import route
+
+    code = str(route.MEMORY_MAY_NOT_FIT)
+    if getattr(event, "kind", None) != "warning" or getattr(event, "code", None) != code:
+        return None
+    record = getattr(event, "reason", None)
+    if record is None or memory_fit_slots(record) is None:
+        return None
+    return memory_sentence(dict(cast("Any", record).context.counts), due=True)
+
+
 def memory_fit_notice(state: OutputState) -> Callable[[object], None]:
     """A progress consumer that prints the memory notice on stderr the moment it arrives.
 
@@ -276,23 +290,12 @@ def memory_fit_notice(state: OutputState) -> Callable[[object], None]:
     `--quiet` silences it, and an `--all` child hears that through the environment
     (`run_all_quiet`). The sizes come from the event's reason record, which the engine checks.
     """
-    from decoy_engine.reasons import route
-
-    code = str(route.MEMORY_MAY_NOT_FIT)
 
     def on_event(event: object) -> None:
         if state.mode is OutputMode.quiet or run_all_quiet():
             return
-        if getattr(event, "kind", None) != "warning" or getattr(event, "code", None) != code:
+        if (said := memory_event_text(event)) is None:
             return
-        record = getattr(event, "reason", None)
-        if record is None or memory_fit_slots(record) is None:
-            return
-        state.err_console.print(
-            memory_sentence(dict(cast("Any", record).context.counts), due=True),
-            markup=False,
-            highlight=False,
-            soft_wrap=True,
-        )
+        state.err_console.print(said, markup=False, highlight=False, soft_wrap=True)
 
     return on_event

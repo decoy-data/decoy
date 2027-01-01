@@ -55,6 +55,7 @@ from decoy.cli.gate import (
     GateResult,
     finding_message,
     gate_exit_code,
+    is_advice,
     run_config_gate,
     run_gate,
 )
@@ -215,7 +216,9 @@ def validation_body(
     """
     if any(f.severity == "error" for f in findings):
         status = "error"
-    elif fail_on_warning and any(f.severity == "warning" for f in findings):
+    elif fail_on_warning and any(
+        f.severity == "warning" and not is_advice(f.code) for f in findings
+    ):
         status = "warn"
     else:
         status = "ok"
@@ -235,7 +238,7 @@ def _quiet_refusal(
     refusing = ("error", "warning") if fail_on_warning else ("error",)
     for severity in refusing:
         for found in findings:
-            if found.severity == severity:
+            if found.severity == severity and not is_advice(found.code):
                 code = found.code if is_reason_code(found.code) else None
                 emit_error(state, command, found.message, code=code)
                 return
@@ -421,7 +424,7 @@ def _emit_gate(
     capacity/native_companion blocks, just the flat `messages` list.
     """
     has_error = any(f.severity == "error" for f in findings)
-    has_warning = any(f.severity == "warning" for f in findings)
+    has_warning = any(f.severity == "warning" and not is_advice(f.code) for f in findings)
 
     if state.mode is OutputMode.json:
         member: dict[str, Any] = {}

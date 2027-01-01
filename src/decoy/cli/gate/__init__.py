@@ -62,6 +62,7 @@ __all__ = [
     "finding_message",
     "fk_parents",
     "gate_exit_code",
+    "is_advice",
     "layout_findings",
     "model_finding",
     "parse_pipeline_yaml",
