@@ -167,9 +167,6 @@ CLOUD_KEY_FIELD: dict[str, str] = {t: field for t, (_, field) in _CLOUD_ENDPOINT
 CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 
-# The finding code the gate gives this refusal.
-
-
 class UnsupportedCloudEndpointError(SafeMessageError):
     """Experimental: neither `decoy run` nor `decoy.mask()` can read from or write to
     S3/GCS yet: the local I/O helpers both entry points share

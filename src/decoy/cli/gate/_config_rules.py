@@ -11,7 +11,11 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
 from decoy._safe_messages import message_of, name_text, render, text_of
-from decoy._text_codes import PIPELINE_VALIDATION_ERROR, STATISTICAL_NUMERIC_RANGE_ONLY
+from decoy._text_codes import (
+    CLOUD_ENDPOINT_UNSUPPORTED,
+    PIPELINE_VALIDATION_ERROR,
+    STATISTICAL_NUMERIC_RANGE_ONLY,
+)
 from decoy.cli.gate._layers import GateFinding, _exception_finding_text, schema_findings
 from decoy.cli.gate._place import ConfigPlace
 
@@ -53,7 +57,6 @@ def cloud_endpoint_findings(raw: dict[str, Any], *, targets: bool = True) -> lis
     The rule and its text are the run's own check, so `decoy validate` cannot disagree.
     """
     from decoy.cli.extras import (
-        CLOUD_ENDPOINT_UNSUPPORTED,
         UnsupportedCloudEndpointError,
         check_cloud_endpoints_supported,
     )

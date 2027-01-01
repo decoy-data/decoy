@@ -261,7 +261,6 @@ _SUPPLIED_GATE_CODES = frozenset(
         "c.code or c.name",
         "i.code",
         "check.name",
-        "CLOUD_ENDPOINT_UNSUPPORTED",
         "code",
         "err_code",
         "reason.rpartition('.')[2]",
