@@ -9,15 +9,15 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any
 from unittest import mock
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import yaml
+from click.testing import Result
 
 from decoy.__main__ import app
 from decoy.cli.io import _pointer
@@ -58,14 +58,14 @@ def _resident(yml: Path, *args: str):
         return run(yml, *args)
 
 
-def _capture_reports(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+def _capture_reports(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     """The engine's key report of each run."""
     import decoy_engine
 
-    found: list[Any] = []
+    found: list[object] = []
     real = decoy_engine.run_pipeline
 
-    def spied(*args: Any, **kwargs: Any) -> Any:
+    def spied(*args: object, **kwargs: object) -> object:
         result = real(*args, **kwargs)
         report = result.quality_metrics["post_scan_integrity"]
         found.append((report["keys"], report["verdict"]))
@@ -75,16 +75,16 @@ def _capture_reports(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     return found
 
 
-def _envelope(result: Any) -> dict[str, Any]:
+def _envelope(result: Result) -> dict[str, object]:
     return json.loads(result.output[result.output.index("{") :])
 
 
-def _folder(result: Any) -> Path:
+def _folder(result: Result) -> Path:
     return Path(_envelope(result)["output_dir"])
 
 
-def _contents(folder: Path) -> dict[str, Any]:
-    found: dict[str, Any] = {}
+def _contents(folder: Path) -> dict[str, object]:
+    found: dict[str, object] = {}
     for path in sorted(folder.rglob("*")):
         if path.suffix == ".csv":
             found[path.name] = path.read_bytes()
@@ -209,7 +209,7 @@ def test_a_failure_at_the_second_replacement_leaves_what_the_held_run_leaves(
         _sources(yml.parents[2], [f"n{i}" for i in range(25)])
         calls: list[int] = []
 
-        def second_fails(*args: Any, _calls: list[int] = calls, **kwargs: Any) -> Any:
+        def second_fails(*args: object, _calls: list[int] = calls, **kwargs: object) -> object:
             _calls.append(1)
             if len(_calls) == 2:
                 raise OSError(5, "made to fail")
@@ -229,13 +229,15 @@ def _orphan_in_what_is_written(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     real = observers._ObservedStreamingSink.write_batches
     fired: list[int] = []
 
-    def stray(batches: Any) -> Iterator[pa.RecordBatch]:
+    def stray(batches: Iterable[pa.RecordBatch]) -> Iterator[pa.RecordBatch]:
         for batch in batches:
             fired.append(1)
             broken = pa.array(["no-parent"] * batch.num_rows, batch.schema.field("a_id").type)
             yield batch.set_column(0, batch.schema.field(0), broken)
 
-    def write_batches(self: Any, table: str, batches: Any, *, schema: pa.Schema) -> None:
+    def write_batches(
+        self: object, table: str, batches: Iterable[pa.RecordBatch], *, schema: pa.Schema
+    ) -> None:
         real(self, table, stray(batches) if table == "b" else batches, schema=schema)
 
     monkeypatch.setattr(observers._ObservedStreamingSink, "write_batches", write_batches)
@@ -267,7 +269,7 @@ def test_a_chunked_run_of_linked_tables_asks_for_no_check(
     asked: list[object] = []
     real = TargetSink.write_batches
 
-    def write_batches(self: TargetSink, *args: Any, **kwargs: Any) -> None:
+    def write_batches(self: TargetSink, *args: object, **kwargs: object) -> None:
         asked.append(getattr(self, "gate_checks_written_keys", False))
         real(self, *args, **kwargs)
 
@@ -302,7 +304,7 @@ def test_explain_and_validate_write_nothing_and_the_run_takes_the_explained_rout
     asks: list[object] = []
     real = decoy_engine.explain_pipeline
 
-    def explain_pipeline(*args: Any, **kwargs: Any) -> Any:
+    def explain_pipeline(*args: object, **kwargs: object) -> object:
         asks.append(getattr(kwargs.get("sink"), "gate_checks_written_keys", None))
         return real(*args, **kwargs)
 
@@ -374,7 +376,7 @@ def test_a_sample_of_a_linked_job_gets_no_sink_and_the_run_gets_a_checking_one(
     asked: list[object] = []
     real = TargetSink.write_batches
 
-    def write_batches(self: TargetSink, *args: Any, **kwargs: Any) -> None:
+    def write_batches(self: TargetSink, *args: object, **kwargs: object) -> None:
         asked.append(self.gate_checks_written_keys)
         real(self, *args, **kwargs)
 

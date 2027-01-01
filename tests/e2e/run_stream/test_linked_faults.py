@@ -7,13 +7,13 @@ import errno
 import json
 import re
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import Any
 
 import pyarrow as pa
 import pytest
 import yaml
+from click.testing import Result
 
 from decoy import _atomic
 from tests.e2e.delivery_sink._support import latest, run, run_flags, runs
@@ -63,8 +63,8 @@ def test_a_failed_second_replacement_of_absolute_targets_ends_as_the_held_run_do
         calls: list[str] = []
 
         def second_fails(
-            tmp: str, path: Path, *args: Any, _calls: list[str] = calls, _in: Path = targets
-        ) -> Any:
+            tmp: str, path: Path, *args: object, _calls: list[str] = calls, _in: Path = targets
+        ) -> object:
             if path.parent == _in.resolve():
                 _calls.append(path.name)
                 if len(_calls) == 2:
@@ -100,7 +100,7 @@ def _plain(text: str, root: Path) -> str:
     return "\n".join(line.rstrip() for line in text.splitlines() if "Sink" not in line)
 
 
-def _comparable(value: Any, root: Path) -> Any:
+def _comparable(value: object, root: Path) -> object:
     if isinstance(value, dict):
         return {
             k: _comparable(v, root)
@@ -122,7 +122,7 @@ def _plant(monkeypatch: pytest.MonkeyPatch, fault: str, arm: str) -> list[str]:
     planted: list[str] = []
     table, column = ("b", "a_id") if fault == "orphan" else ("a", "id")
 
-    def broken(data: Any) -> Any:
+    def broken(data: pa.Table | pa.RecordBatch) -> pa.Table | pa.RecordBatch:
         at = data.schema.get_field_index(column)
         values = data.column(column).to_pylist()
         if fault == "orphan":
@@ -139,7 +139,7 @@ def _plant(monkeypatch: pytest.MonkeyPatch, fault: str, arm: str) -> list[str]:
 
         real_resident = _gate.PostScanGate.run_resident
 
-        def run_resident(self: Any, outputs: dict, *args: Any, **kwargs: Any) -> None:
+        def run_resident(self: object, outputs: dict, *args: object, **kwargs: object) -> None:
             real_resident(self, {**outputs, table: broken(outputs[table])}, *args, **kwargs)
 
         monkeypatch.setattr(_gate.PostScanGate, "run_resident", run_resident)
@@ -148,11 +148,13 @@ def _plant(monkeypatch: pytest.MonkeyPatch, fault: str, arm: str) -> list[str]:
 
         real_write = observers._ObservedStreamingSink.write_batches
 
-        def changed(batches: Any) -> Iterator[pa.RecordBatch]:
+        def changed(batches: Iterable[pa.RecordBatch]) -> Iterator[pa.RecordBatch]:
             for batch in batches:
                 yield broken(batch)
 
-        def write_batches(self: Any, name: str, batches: Any, *, schema: pa.Schema) -> None:
+        def write_batches(
+            self: object, name: str, batches: Iterable[pa.RecordBatch], *, schema: pa.Schema
+        ) -> None:
             real_write(self, name, changed(batches) if name == table else batches, schema=schema)
 
         monkeypatch.setattr(observers._ObservedStreamingSink, "write_batches", write_batches)
@@ -161,7 +163,7 @@ def _plant(monkeypatch: pytest.MonkeyPatch, fault: str, arm: str) -> list[str]:
 
 def _said(
     base: Path, monkeypatch: pytest.MonkeyPatch, fault: str, arm: str, surface: str
-) -> tuple[dict[str, Any], list[str]]:
+) -> tuple[dict[str, object], list[str]]:
     """One blocked run over an earlier good one: its exit, outputs and every report."""
     yml = _linked(base)
     project = yml.parents[2]
@@ -169,7 +171,7 @@ def _said(
     earlier = (_live("strict", yml), latest(project))
     before = set(_records(project))
     result_file = base / "result.json"
-    call: Callable[..., Any] = {"terminal": run_flags, "json": run}[surface]
+    call: Callable[..., Result] = {"terminal": run_flags, "json": run}[surface]
     with monkeypatch.context() as patched:  # the fault ends with this run
         planted = _plant(patched, fault, arm)
         if arm == "held":
@@ -226,10 +228,10 @@ def test_a_full_disk_while_the_keys_are_kept_publishes_nothing_and_leaves_nothin
     real = _written.key_stager
     filled: list[int] = []
 
-    def key_stager(*args: Any) -> Any:
+    def key_stager(*args: object) -> object:
         stager = real(*args)
 
-        def full(*_: Any) -> None:
+        def full(*_: object) -> None:
             filled.append(1)
             raise OSError(errno.ENOSPC, "No space left on device")
 
