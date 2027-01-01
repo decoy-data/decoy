@@ -142,7 +142,7 @@ sets the date format and declares no `logical_type`.
 run has the same values and row counts as without `--chunked`.
 
 - With `fail`, a bad value stops the run and nothing is written, also when it is late in the file.
-- With `null`, the cell becomes empty and is counted, and the run goes on.
+- With `null`, the cell becomes empty and the run goes on. Decoy does not report how many.
 
 A `decimal` or `currency` type, `error_policy: quarantine` and `output_format` need the whole
 table. `--chunked` refuses them with `streaming_unavailable`, so run such a file without it.
