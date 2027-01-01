@@ -41,7 +41,8 @@ pipeline {
 numbers, `min` and `max` also dates, and `count` takes every column.
 
 - A generated source column: use a generator of numbers, such as `sequence(1)`. For text that holds
-  numbers, set `output_type: "decimal(0)"` on it.
+  numbers, set `output_type: int` for whole numbers, or `output_type: "decimal(2)"`, and choose
+  as many places as your numbers have.
 - A masked source column: declare it, as in `amount as integer : passthrough` or
   `amount as decimal(precision: 38, scale: 0) : passthrough`. A date column for `min` and `max` is
   declared in YAML, with `logical_type: date` and `parse_format: {id: date/iso8601/v1}`.

@@ -139,9 +139,10 @@ def test_the_examples_for_a_masked_column_work(tmp_path: Path, command: list[str
     assert _totals(folder) == {"3"}
 
 
-def test_the_date_example_for_max_works(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("op", "found"), [("max", "2024-02-01"), ("min", "2024-01-05")])
+def test_the_date_example_works(tmp_path: Path, op: str, found: str) -> None:
     dates = ["2024-01-05", "2024-02-01"]
-    shown = _refused(_masked_yaml(tmp_path, dates, "max", {}), "validate")
+    shown = _refused(_masked_yaml(tmp_path, dates, op, {}), "validate")
 
     keys = [piece for piece in shown if piece.startswith(("logical_type:", "parse_format:"))]
     declared: dict = {}
@@ -150,8 +151,8 @@ def test_the_date_example_for_max_works(tmp_path: Path) -> None:
     assert declared["logical_type"] == "date", shown
     folder = tmp_path / "fixed"
     folder.mkdir()
-    _run_ok(_masked_yaml(folder, dates, "max", declared))
-    assert _totals(folder) == {"2024-02-01"}
+    _run_ok(_masked_yaml(folder, dates, op, declared))
+    assert _totals(folder) == {found}
 
 
 def test_the_examples_for_a_generated_column_work(tmp_path: Path) -> None:
@@ -163,23 +164,36 @@ def test_the_examples_for_a_generated_column_work(tmp_path: Path) -> None:
     for piece in shown:
         if piece.startswith(("type:", "start:")):
             keys.update(yaml.safe_load(piece))
-    cast = next(piece for piece in shown if piece.startswith("output_type:"))
-    numbers = {"type": "categorical", "categories": ["5", "5"]}
+    whole, fraction = (piece for piece in shown if piece.startswith("output_type:"))
+    assert "as many places as your numbers have" in " ".join(
+        _said("run", str(_generated_yaml(tmp_path, labels)))[1].split()
+    )
 
-    # The generator, in both forms: rows 1, 2, 3.
-    for name, build in (
-        ("decoy", lambda folder: _generated_decoy(folder, generator)),
-        ("yaml", lambda folder: _generated_yaml(folder, keys)),
-        ("cast", lambda folder: _generated_yaml(folder, {**numbers, **yaml.safe_load(cast)})),
+    def text_of(value: str, cast: str) -> dict:
+        return {"type": "categorical", "categories": [value, value], **yaml.safe_load(cast)}
+
+    # The generator, in both forms (rows 1, 2, 3), and each cast over text holding numbers.
+    for name, build, total in (
+        ("decoy", lambda folder: _generated_decoy(folder, generator), 6),
+        ("yaml", lambda folder: _generated_yaml(folder, keys), 6),
+        ("int", lambda folder: _generated_yaml(folder, text_of("5", whole)), 15),
+        ("places", lambda folder: _generated_yaml(folder, text_of("5", fraction)), 15),
+        ("halves", lambda folder: _generated_yaml(folder, text_of("2.5", fraction)), 7.5),
         (
-            "cast_decoy",
-            lambda folder: _generated_decoy(folder, f'categorical(["5", "5"], {cast})'),
+            "int_decoy",
+            lambda folder: _generated_decoy(folder, f'categorical(["5", "5"], {whole})'),
+            15,
+        ),
+        (
+            "halves_decoy",
+            lambda folder: _generated_decoy(folder, f'categorical(["2.5", "2.5"], {fraction})'),
+            7.5,
         ),
     ):
         folder = tmp_path / name
         folder.mkdir()
         _run_ok(build(folder))
-        assert _totals(folder) == ({"15"} if name.startswith("cast") else {"6"}), name
+        assert {float(value) for value in _totals(folder)} == {total}, name
 
 
 def test_the_examples_for_a_sum_past_the_integer_range_work(tmp_path: Path) -> None:
@@ -199,3 +213,69 @@ def test_the_examples_for_a_sum_past_the_integer_range_work(tmp_path: Path) -> N
         folder.mkdir()
         _run_ok(build(folder))
         assert _totals(folder) == {str(2**63)}, name
+
+
+def _tables(folder: Path, generated_op: str, start: int, masked: bool) -> Path:
+    """A generate table that aggregates its column `v`, ahead of a mask table that sums its own."""
+    generated = {
+        "name": "made",
+        "row_count": 3,
+        "generate_columns": [
+            {"name": "v", "type": "sequence", "start": start},
+            {"name": "seen", "type": "derived_aggregate", "op": generated_op, "column": "v"},
+        ],
+    }
+    config = yaml.safe_load(_masked_yaml(folder, ["1", "2"], "sum", {}).read_text())
+    if not masked:
+        config.pop("sources")
+        config["tables"], config["targets"] = [], {}
+    config["tables"].insert(0, generated)
+    config["targets"]["made"] = {
+        "type": "file",
+        "format": "csv",
+        "path": str(folder / "made.csv"),
+    }
+    return _write(folder, "p.yaml", yaml.safe_dump(config, sort_keys=False))
+
+
+@pytest.mark.parametrize("command", [["validate"], ["run"]], ids=["validate", "run"])
+def test_a_generated_count_ahead_does_not_change_the_masked_advice(
+    tmp_path: Path, command: list[str]
+) -> None:
+    shown = _refused(_tables(tmp_path, "count", 1, masked=True), *command)
+
+    assert any(piece.startswith("as integer") for piece in shown), shown
+    assert not any(piece.startswith("sequence(") for piece in shown), shown
+
+
+def test_a_generated_sum_past_the_range_gets_no_declaration(tmp_path: Path) -> None:
+    code, text = _said("run", str(_tables(tmp_path, "sum", 2**62, masked=False)))
+
+    assert code == 1, text
+    assert "smaller numbers" in text and "as decimal" not in text, text
+
+
+def test_both_remedies_show_when_the_column_cannot_be_told() -> None:
+    from decoy_engine import reasons
+
+    from decoy.cli.gate import aggregate_fix
+
+    class Refused(Exception):
+        code = reasons.plan.DERIVED_AGGREGATE_NEEDS_TYPE
+        path = "provider_config.column"
+        reference = "v"
+
+    aggregate = {"op": "sum", "column": "v"}
+    config = {
+        "tables": [
+            {"name": "made", "generate_columns": [{"type": "derived_aggregate", **aggregate}]},
+            {
+                "name": "t",
+                "columns": [{"strategy": "derived_aggregate", "provider_config": aggregate}],
+            },
+        ]
+    }
+
+    said = str(aggregate_fix(Refused(), config))
+
+    assert "For a masked column:" in said and "For a generated column:" in said

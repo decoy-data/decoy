@@ -183,10 +183,42 @@ def aggregate_fix(exc: Exception, config: object) -> SafeText | None:
     overflow = code == reasons.plan.DERIVED_AGGREGATE_TOTAL_OUT_OF_RANGE
     if not overflow and code != reasons.plan.DERIVED_AGGREGATE_NEEDS_TYPE:
         return None
-    generated, op = _summed(config, getattr(exc, "reference", None))
+    kinds, ops = _summed(config, exc)
+    if len(kinds) == 1:
+        (generated,) = kinds
+        return _generated_fix(overflow) if generated else _masked_fix(overflow, ops)
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "For a masked column: {masked} For a generated column: {generated}",
+            texts={
+                "masked": _masked_fix(overflow, ops),
+                "generated": _generated_fix(overflow),
+            },
+        ),
+    )
+
+
+def _generated_fix(overflow: bool) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
     if overflow:
-        if generated:
-            return cast("SafeText", SafeText.const("Add up fewer rows, or smaller numbers."))
+        return cast("SafeText", SafeText.const("Add up fewer rows, or smaller numbers."))
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "Make the source column with a generator of numbers, such as `sequence(1)` (YAML: "
+            "`type: sequence` and `start: 1`). For text that holds numbers, set "
+            '`output_type: int` for whole numbers, or `output_type: "decimal(2)"`, and choose as '
+            "many places as your numbers have."
+        ),
+    )
+
+
+def _masked_fix(overflow: bool, ops: set[object]) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    if overflow:
         return cast(
             "SafeText",
             SafeText.const(
@@ -195,21 +227,12 @@ def aggregate_fix(exc: Exception, config: object) -> SafeText | None:
                 "`parse_format: {id: decimal/plain/v1, precision: 38, scale: 0}`."
             ),
         )
-    if generated:
-        return cast(
-            "SafeText",
-            SafeText.const(
-                "Make the source column with a generator of numbers, such as `sequence(1)` (YAML: "
-                "`type: sequence` and `start: 1`). For text that holds numbers, set "
-                '`output_type: "decimal(0)"` on it.'
-            ),
-        )
     text = SafeText.const(
         "Declare the source column: in a .decoy file `as integer` or "
         "`as decimal(precision: 38, scale: 0)`; in YAML `logical_type: integer` and "
         "`parse_format: {id: integer/ascii/v1}`."
     )
-    if op not in ("min", "max"):
+    if not ops & {"min", "max"}:
         return cast("SafeText", text)
     dates = SafeText.const(
         " For dates, in YAML: `logical_type: date` and `parse_format: {id: date/iso8601/v1}`."
@@ -220,16 +243,22 @@ def aggregate_fix(exc: Exception, config: object) -> SafeText | None:
     )
 
 
-def _summed(config: object, source: object) -> tuple[bool, object]:
-    """Whether the column a `derived_aggregate` refuses is a generated one, and the operation."""
+def _summed(config: object, exc: Exception) -> tuple[set[bool], set[object]]:
+    """The kinds (True for generated) and operations of the aggregates a refusal can be about.
+
+    The refusal's path names one when the plan check refused it. A refusal made on the values
+    names only the source column, or nothing, so every aggregate it could be is taken."""
     tables = config.get("tables") if isinstance(config, dict) else None
+    found: list[tuple[str, bool, object, object]] = []
     for table in tables or ():
-        for entry in table.get("generate_columns") or ():
-            options = entry.get("provider_config") or entry
-            if entry.get("type") == "derived_aggregate" and options.get("column") == source:
-                return True, options.get("op")
-        for entry in table.get("columns") or ():
-            options = entry.get("provider_config") or {}
-            if entry.get("strategy") == "derived_aggregate" and options.get("column") == source:
-                return False, options.get("op")
-    return False, None
+        for key, generated in (("columns", False), ("generate_columns", True)):
+            for entry in table.get(key) or ():
+                kind = entry.get("type" if generated else "strategy")
+                if kind != "derived_aggregate":
+                    continue
+                options = entry.get("provider_config") or (entry if generated else {})
+                at = f"tables.{table.get('name')}.{key}.{entry.get('name')}.provider_config.column"
+                found.append((at, generated, options.get("column"), options.get("op")))
+    path, source = getattr(exc, "path", None), getattr(exc, "reference", None)
+    about = [f for f in found if f[0] == path] or [f for f in found if f[2] == source] or found
+    return {f[1] for f in about}, {f[3] for f in about}
