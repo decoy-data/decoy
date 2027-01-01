@@ -49,26 +49,33 @@ def test_the_command_ends_without_reading_the_pipe(
     if kind == "fifo":
         source = str(tmp_path / "t.parquet")
         os.mkfifo(source)
-    with subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "decoy",
-            command[0],
-            str(_job(tmp_path, source)),
-            *command[1:],
-            "--json",
-        ],
-        cwd=tmp_path,
-        env={**os.environ, **secret_env()},
-        stdin=subprocess.PIPE,  # open and never written
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    ) as process:
-        try:
-            out, _ = process.communicate(timeout=60)
-        finally:
-            process.kill()
+    # A pipe whose write end the test holds: it never reaches its end while the command runs.
+    # (`communicate` would close a `stdin=PIPE` at once.)
+    read_end, write_end = os.pipe()
+    try:
+        with subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "decoy",
+                command[0],
+                str(_job(tmp_path, source)),
+                *command[1:],
+                "--json",
+            ],
+            cwd=tmp_path,
+            env={**os.environ, **secret_env()},
+            stdin=read_end,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ) as process:
+            try:
+                out, _ = process.communicate(timeout=60)
+            finally:
+                process.kill()
+    finally:
+        os.close(read_end)
+        os.close(write_end)
     document = json.loads(out)
     assert process.returncode == 1, document
     assert [m["code"] for m in document["messages"]] == ["source.t.is_file"]

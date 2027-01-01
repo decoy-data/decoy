@@ -32,7 +32,7 @@ def _local_sources(raw: dict[str, Any], base_dir: Path) -> Iterator[tuple[object
     if not isinstance(sources, dict):
         return
     typed = {k: v for k, v in sources.items() if isinstance(v, dict)}
-    typed = {k: {"type": "file", **v} for k, v in typed.items()}
+    typed = {k: {**v, "type": v.get("type") or "file"} for k, v in typed.items()}
     for key, src in resolved_source_config({"sources": typed}, base_dir)["sources"].items():
         if src["type"] == "file":
             text = src.get("path")
