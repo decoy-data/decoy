@@ -45,9 +45,10 @@ from decoy._safe_messages import (
     label_of,
     token_text,
 )
+from decoy._text_codes import VALIDATION_ERROR
 from decoy.cli._sources import resolved_source_config
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
-from decoy.cli.gate import VALIDATION_ERROR, config_failure_text
+from decoy.cli.gate import config_failure_text
 from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
 from decoy.ui.output import (
     OutputMode,

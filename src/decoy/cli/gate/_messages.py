@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 from decoy import operands
 from decoy._safe_messages import checked, loc_text, token_text
+from decoy._text_codes import ADVICE_CODE
 from decoy.ui.output import ErrorContext, error_context, owned_context, rendered_context
 
 if TYPE_CHECKING:
@@ -57,7 +58,6 @@ def finding_message(f: GateFinding, *, config_only: bool = False) -> dict[str, A
 
 
 # The memory line of `validate` is advice.
-ADVICE_CODE = "capacity.memory"
 
 
 def is_advice(code: str) -> bool:

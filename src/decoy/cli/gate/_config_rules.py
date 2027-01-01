@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
 from decoy._safe_messages import message_of, name_text, render, text_of
-from decoy.cli.gate._codes import PIPELINE_VALIDATION_ERROR, STATISTICAL_NUMERIC_RANGE_ONLY
+from decoy._text_codes import PIPELINE_VALIDATION_ERROR, STATISTICAL_NUMERIC_RANGE_ONLY
 from decoy.cli.gate._layers import GateFinding, _exception_finding_text, schema_findings
 from decoy.cli.gate._place import ConfigPlace
 

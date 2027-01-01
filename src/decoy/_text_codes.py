@@ -94,6 +94,47 @@ _LOADER_CODES = frozenset(
 )
 
 
+# The codes the CLI's gate puts on a finding, spelled once. The emitters (the gate, the preflight
+# checks, `extras`, the target-format rule) import them from here, and `decoy ci` builds its
+# rule-id allowlist from `CLI_GATE_CODES`, so a code the gate emits cannot be missing from it.
+COMPILE_ERROR = "compile_error"
+COMPILE_WARNING = "compile_warning"
+COMPILE_NEEDS_PROFILE = "compile.needs_profile"
+PIPELINE_VALIDATION_ERROR = "pipeline.validation_error"
+STATISTICAL_NUMERIC_RANGE_ONLY = "statistical_numeric_range_only"
+VALIDATION_ERROR = "validation_error"
+CLOUD_ENDPOINT_UNSUPPORTED = "cloud_endpoint_unsupported"
+MISSING_EXTRA = "missing_extra"
+TARGET_FORMAT_SUFFIX_MISMATCH = "target_format_suffix_mismatch"
+TARGET_FORMAT_UNKNOWN = "target_format_unknown"
+# Preflight check names that become finding codes.
+CAPACITY_CHECK = "capacity.out_of_core_fk"
+PLAN_UNCOMPILABLE_CHECK = "capacity.plan_uncompilable"
+SOURCE_UNREADABLE_CHECK = "capacity.source_unreadable"
+DECLARED_COLUMNS_CHECK = "source.declared_columns"
+NATIVE_COMPANION_CHECK = "native.companion"
+ADVICE_CODE = "capacity.memory"  # the memory line of `validate` is advice
+
+CLI_GATE_CODES = frozenset(c for c in _LOADER_CODES) | {
+    COMPILE_ERROR,
+    COMPILE_WARNING,
+    COMPILE_NEEDS_PROFILE,
+    PIPELINE_VALIDATION_ERROR,
+    STATISTICAL_NUMERIC_RANGE_ONLY,
+    VALIDATION_ERROR,
+    CLOUD_ENDPOINT_UNSUPPORTED,
+    MISSING_EXTRA,
+    TARGET_FORMAT_SUFFIX_MISMATCH,
+    TARGET_FORMAT_UNKNOWN,
+    CAPACITY_CHECK,
+    PLAN_UNCOMPILABLE_CHECK,
+    SOURCE_UNREADABLE_CHECK,
+    DECLARED_COLUMNS_CHECK,
+    NATIVE_COMPANION_CHECK,
+    ADVICE_CODE,
+}
+
+
 def checked_text_codes() -> frozenset[str]:
     """Every code whose problem text may be shown: the loader's own and the language's."""
     return _LOADER_CODES | (frozenset(CODES) - {ENGINE_PROSE_CODE})

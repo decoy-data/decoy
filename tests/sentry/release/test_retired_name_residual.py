@@ -303,9 +303,9 @@ def test_installed_engine_holds_no_retired_name() -> None:
 
 
 def test_rule_code_allowlist_holds_no_retired_name() -> None:
-    from decoy.ci.adapters import allowed_rule_codes
+    from decoy.ci.rule_codes import validation_codes
 
-    assert not [c for c in allowed_rule_codes() if RETIRED_PATTERN.search(c)]
+    assert not [c for c in validation_codes() if RETIRED_PATTERN.search(c)]
 
 
 _ENTRY = {"code": "a.b", "summary": "ok", "owner": "o", "symbol": "S"}

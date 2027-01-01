@@ -93,12 +93,11 @@ def test_a_local_pipeline_still_validates(tmp_path: Path) -> None:
 
 
 def test_ci_check_keeps_the_code_as_a_rule_id() -> None:
-    from decoy.ci.adapters import allowed_rule_codes
-    from decoy.ci.rule_codes import rule_code
+    from decoy.ci.rule_codes import rule_code, validation_codes
     from decoy.cli.extras import CLOUD_ENDPOINT_UNSUPPORTED
 
     code = CLOUD_ENDPOINT_UNSUPPORTED
-    assert rule_code(code, allowed_rule_codes()) == code
+    assert rule_code(code, validation_codes()) == code
 
 
 def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:

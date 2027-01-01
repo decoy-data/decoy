@@ -8,7 +8,7 @@
 - code outside `cli/io` imports the layout services from the public `decoy.cli.io` package,
   never from `_layout`, `_project`, `_pipelines` or `_layout_errors`.
 
-- AT-S4b: the gate and warning vocabulary (`GATE_CODES`, `WARNING_CODES`, `gate_finding_codes()`) is an
+- AT-S4b: the gate and warning vocabulary (`GATE_CODES`, `WARNING_CODES`, `CLI_GATE_CODES`) is an
   exact snapshot, so adding, removing or renaming a reason code changes this file in review.
 
 Named limit: a code assembled at run time (`"layout." + name`) is not seen.
@@ -25,7 +25,7 @@ import pytest
 from tests.sentry._docstrings import docstring_ids
 
 import decoy.cli.io as public
-from decoy.cli.gate import gate_finding_codes
+from decoy._text_codes import CLI_GATE_CODES
 from decoy.cli.io import _layout_errors as registry
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -252,4 +252,4 @@ def test_warning_codes_snapshot() -> None:
 
 
 def test_cli_gate_codes_snapshot() -> None:
-    assert gate_finding_codes() == CLI_GATE_SNAPSHOT
+    assert CLI_GATE_CODES == CLI_GATE_SNAPSHOT

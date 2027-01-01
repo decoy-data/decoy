@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 from decoy import _mask_secret_guidance
 from decoy._safe_messages import SafeMessageError, message_of, store_text
+from decoy._text_codes import MISSING_EXTRA
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -167,9 +168,6 @@ CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 
 # The finding code the gate gives this refusal.
-CLOUD_ENDPOINT_UNSUPPORTED = "cloud_endpoint_unsupported"
-# The code of a `decoy run` refusal for a model extra that is not installed.
-MISSING_EXTRA = "missing_extra"
 
 
 class UnsupportedCloudEndpointError(SafeMessageError):
