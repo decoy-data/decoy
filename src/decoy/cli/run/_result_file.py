@@ -75,23 +75,16 @@ def _result_path_clear(config_path: Path, config: dict, placement: OutputPlaceme
     from decoy.cli.io import (
         LayoutError,
         OutputKind,
-        Phrase,
-        batch_folder,
-        delivery_root,
         find_project,
         overlaps_root,
+        planned_outputs,
         project_out_folder,
         resolved_output_collisions,
-        run_outputs,
-        source_inputs,
     )
 
     fixed = placement.directory if placement.kind == "fixed" else None
-    batch = batch_folder(delivery_root(config, fixed))
-    written = run_outputs(config, placement, config_path, fixed, batch=batch)
+    written, protected = planned_outputs(config_path, config, placement, fixed)
     mine = next(out for out in written if out.kind is OutputKind.RESULT)
-    read = source_inputs(config, config_path.parent, placement.inputs, placement.secret_ref)
-    protected = ((Phrase.PIPELINE_FILE, config_path), *read)
     if resolved_output_collisions((mine,), protected, placement.library):
         return False
     if any(resolved_output_collisions((other, mine)) for other in written if other is not mine):
