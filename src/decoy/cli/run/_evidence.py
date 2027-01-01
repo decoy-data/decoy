@@ -30,6 +30,7 @@ from decoy.cli.run._context import (
     library_choice,
     library_label,
 )
+from decoy.cli.run._emptied import emptied_warnings
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -59,16 +60,25 @@ def _attempt_name(ctx: RunContext, final: Path, role: str) -> Path:
     return final.with_name(f".{stem}{suffix}")
 
 
-def _quarantine_warnings(ctx: RunContext) -> list[dict]:
-    """The manifest's `rows_quarantined` entries: table and rows."""
+def _count_warnings(ctx: RunContext) -> list[dict]:
+    """The manifest's count entries: `rows_quarantined` (table and rows), then cells emptied."""
     tables = list(ctx._ev_row_counts or {})
-    return [quarantine_warning(tables, t, n) for t, n in ctx._set_aside.items() if t in tables]
+    aside = [quarantine_warning(tables, t, n) for t, n in ctx._set_aside.items() if t in tables]
+    emptied = [
+        {
+            "code": w["code"],
+            "provider": None,
+            "column": w["column"],
+            "detail": {"table": w["table"], **w["detail"]},
+        }
+        for w in emptied_warnings(ctx)
+    ]
+    return [*aside, *emptied]
 
 
 def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dict | None:
     """The manifest, or None when this run keeps no evidence. Fingerprints read the staged
     bytes, which the bind publishes unchanged; the recorded paths stay the final ones."""
-    # Chunked runs have no row_counts/timings/warnings (see the --evidence-out help).
     # A --duckdb-source input is a transient snapshot with no defined fingerprint, so such a run
     # stores no evidence record (and refuses --evidence-out before it starts).
     store = not ctx.no_library and not ctx.duckdb_source
@@ -90,7 +100,7 @@ def _manifest(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> dic
         evidence_path=ctx.evidence_out,
         timings=ctx._ev_timings,
         engine_warnings=ctx._ev_engine_warnings,
-        warnings=_quarantine_warnings(ctx),
+        warnings=_count_warnings(ctx),
     )
 
 
