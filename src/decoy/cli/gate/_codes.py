@@ -25,6 +25,7 @@ def gate_finding_codes() -> frozenset[str]:
     # Imported here: the owners sit in packages that import the gate.
     from decoy._text_codes import checked_text_codes
     from decoy.cli.extras import CLOUD_ENDPOINT_UNSUPPORTED, MISSING_EXTRA
+    from decoy.cli.gate._messages import ADVICE_CODE
     from decoy.cli.io._targets import FORMAT_UNKNOWN, SUFFIX_MISMATCH
     from decoy.cli.preflight._result import (
         CAPACITY_CHECK,
@@ -36,6 +37,7 @@ def gate_finding_codes() -> frozenset[str]:
 
     loader = {code for code in checked_text_codes() if not code.startswith("lang.")}
     return loader | {
+        ADVICE_CODE,
         COMPILE_ERROR,
         COMPILE_WARNING,
         COMPILE_NEEDS_PROFILE,

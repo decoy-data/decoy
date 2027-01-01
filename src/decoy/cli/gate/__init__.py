@@ -21,7 +21,7 @@ from decoy.cli.gate._layers import (
     run_gate_on_config,
     schema_findings,
 )
-from decoy.cli.gate._messages import finding_message
+from decoy.cli.gate._messages import counted_warning, finding_message, is_advice
 from decoy.cli.gate._models import model_finding
 from decoy.cli.gate._plan_text import aggregate_fix
 from decoy.cli.gate._problem_text import (
@@ -61,12 +61,14 @@ __all__ = [
     "compile_warning_text",
     "composite_columns",
     "config_failure_text",
+    "counted_warning",
     "declared_columns_refused",
     "early_schema_findings",
     "finding_message",
     "fk_parents",
     "gate_exit_code",
     "gate_finding_codes",
+    "is_advice",
     "layout_findings",
     "model_finding",
     "parse_pipeline_yaml",

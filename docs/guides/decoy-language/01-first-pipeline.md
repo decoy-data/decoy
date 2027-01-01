@@ -73,3 +73,48 @@ columns.
 
 A table or column name that is a word of the language, or has a space in it, goes in single
 quotes: `'First Name' : redact`.
+
+## Memory
+
+`decoy run` reads, masks and writes most single-table jobs piece by piece, so the memory they need
+stays about level as the file grows. That covers redact, hash, fpe, faker, date shifting, free-text
+rules and `when` over CSV, gzipped CSV, Parquet, fixed-width and DuckDB sources.
+
+A single table with `filter`, added or dropped columns, `limit` or `dedupe on` named columns can
+run that way too. The columns
+those lines name are read whole and held, so the memory of such a job grows with them. A filter that
+keeps no row holds the whole table.
+
+These jobs hold a whole table, or their output, in memory:
+
+- linked tables with date shifting, an `fpe` key, `when` or a table that refers to itself, one
+  whole table at a time
+- linked tables whose keys the run cannot check as it writes them, all at once. Examples: a table
+  with a filter or another transform, a declared column type, a `redact` value that is not text,
+  long unhashed text, keys that are neither text nor whole numbers under `hash`, `--sample` and
+  the integrity checks of `scan after(...)`. Many other linked jobs are written piece by piece
+- `sort` and removing duplicates across all columns
+- calculated columns: formula, derived and nested JSON
+- shuffle, sums, grouped values and ZIP groups
+- generated tables
+- decimal and currency columns
+- setting bad rows aside, a token vault, `--check-output` and `--fidelity`
+
+When such a job may need more memory than the computer or container has, `decoy run` says so before
+the engine reads the data:
+
+```text
+Memory: this job may need about 4.6 GB and this computer has 8.0 GB. The run goes on, but it may be stopped before it ends.
+```
+
+The figure is an estimate, and the job still runs. The line is also among the warnings of `--json`,
+the run result and the run card. `decoy run --explain-plan` shows it without running the job.
+`decoy validate` gives memory advice for Parquet sources, whose row counts it can take without
+reading the data. It gives none for a table with `filter`, added or dropped columns, `sort`,
+`limit` or removing duplicates.
+
+Some data is read before the line. A pre-scan (`scan before(...)`) reads a sample of rows. A
+`--duckdb-source` query is copied, in pieces, to a temporary snapshot. A Parquet source that a
+generate table declares is read whole. A job with a filter or other transform can read the source
+once before it can tell how much memory it needs.
+

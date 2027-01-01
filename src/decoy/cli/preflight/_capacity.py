@@ -2,32 +2,43 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 
-from decoy.cli.gate import capacity_codes, source_file_refusal
+from decoy._safe_messages import SafeMessageError
+from decoy.cli.gate import GateFinding, GateResult, capacity_codes, source_file_refusal
 from decoy.cli.gate._place import config_place
 from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import (
     CAPACITY_CHECK,
     DECLARED_COLUMNS_CHECK,
+    MEMORY_CHECK,
     PLAN_UNCOMPILABLE_CHECK,
     SOURCE_UNREADABLE_CHECK,
     _PreflightAccumulator,
 )
 
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
 
 def _local_sources(raw: dict[str, Any], base_dir: Path) -> Iterator[tuple[object, Path | None]]:
-    """Each declared FILE-type source: its key and its path (None when it names none), resolved
-    against the pipeline's folder as `decoy run` resolves it."""
+    """Each declared FILE-type source: its key and its path (None when it names none), as the
+    reader resolves it, so a check looks at the file that is opened."""
+    from decoy.cli._sources import resolved_source_config
+
     sources = raw.get("sources")
     if not isinstance(sources, dict):
         return
-    for key, src in sources.items():
-        if isinstance(src, dict) and (src.get("type") or "file") == "file":
+    typed = {k: v for k, v in sources.items() if isinstance(v, dict)}
+    typed = {k: {**v, "type": v.get("type") or "file"} for k, v in typed.items()}
+    for key, src in resolved_source_config({"sources": typed}, base_dir)["sources"].items():
+        if src["type"] == "file":
             text = src.get("path")
-            yield key, base_dir / str(text) if text else None
+            yield key, Path(str(text)) if text else None
 
 
 def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
@@ -237,3 +248,108 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
             acc.add_pass(name=CAPACITY_CHECK, message=_text.capacity_not_checked())
     else:  # NOT_APPLICABLE
         acc.add_pass(name=CAPACITY_CHECK, message=_text.capacity_not_applicable())
+
+
+def with_memory_finding(result: GateResult, config_path: Path) -> GateResult:
+    """`decoy validate`'s report with the memory line. `decoy run` goes through the same gate and
+    says its own line when it runs, so the gate itself does not hold this."""
+    if result.config is not None:
+        acc = _PreflightAccumulator()
+        _check_memory(result.config, config_path.parent, acc)
+        result.findings.extend(
+            GateFinding("preflight", "warning", check.name, check.message) for check in acc.checks
+        )
+    return result
+
+
+def _check_memory(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulator) -> None:
+    """Warn when the job may need more memory than there is. It makes no pass over a source and
+    writes no row: a job whose assessment would need either is not assessed, and neither is one
+    that cannot be planned here (the other checks report why)."""
+    from decoy_engine import DecoyError, explain_pipeline
+
+    from decoy.cli._sources import declared_sources, resolved_source_config
+    from decoy.cli.io import lazy_sources
+    from decoy.ui.progress import memory_text
+
+    try:
+        # A pipe can be read once, and an idle one never returns: the other checks report it.
+        if _needs_the_data(raw) or _file_sources_missing_on_disk(raw, base_dir):
+            return
+        lazy = lazy_sources(raw, base_dir)
+        if not lazy or set(lazy) != set(declared_sources(raw)):
+            return
+        options = _planning_options(raw, lazy)
+        plan = explain_pipeline(
+            resolved_source_config(raw, base_dir), lazy, base_dir=base_dir, **options
+        )
+    except (DecoyError, SafeMessageError, OSError, ValueError):
+        return
+    memory = getattr(plan, "memory", None)
+    # A provisional answer may turn out to be a job that fits: `validate` says nothing then.
+    # The engine also calls it provisional when it got no sink; a run that passes none has
+    # settled that, so only a pending measurement is open.
+    unsure = plan.memory_notice_provisional if "sink" in options else plan.probe_required
+    if memory is None or not plan.memory_notice_due or unsure:
+        return
+    said = memory_text(
+        memory["need_bytes"],
+        memory["limit_bytes"],
+        container=bool(memory["limit_is_container"]),
+        due=True,
+    )
+    acc.add_warn(name=MEMORY_CHECK, message=cast("SafeText", said))
+
+
+def _needs_the_data(config: dict[str, Any]) -> bool:
+    """Whether planning the run reads through a source or stages rows: a source that is not
+    Parquet (only a Parquet footer gives the row facts without a pass), a subset, a table
+    transform, a declared column the run holds, or a source that a generate table declares."""
+    from decoy_engine.config import generate_columns_of
+    from decoy_engine.declared_casting import declared_needs_resident
+
+    tables = config.get("tables") or []
+    sources = config.get("sources") or {}
+    return bool(
+        any(source.get("format") != "parquet" for source in sources.values())
+        or config.get("subset")
+        or any(table.get("transforms") for table in tables)
+        or declared_needs_resident(config)
+        or any(generate_columns_of(t) and t.get("name") in sources for t in tables)
+    )
+
+
+def _planning_options(config: dict[str, Any], lazy: dict[str, Any]) -> dict[str, Any]:
+    """The options a plain `decoy run` of this job would plan with, from the run's own function:
+    its memory budget and threads, its sink decision, its route switches. The one difference is
+    that a plan here never reads a table whole."""
+    from decoy_engine import __version__
+
+    from decoy import _native_gate, _resources
+    from decoy.cli.run._execute import pipeline_kwargs
+    from decoy.cli.run._sink_policy import planning_sink
+
+    job: Any = SimpleNamespace(
+        config_dict=config,
+        sources=lazy,
+        engine_version=__version__,
+        resolver=None,
+        key_provider=None,
+        vault_writer=None,
+        sample=None,
+        no_subset=False,
+        fidelity=False,
+        post_validation=False,
+        check_output_enforce=False,
+        chunked=False,
+        chunk_size=None,
+        _res=_resources.resolve(),
+        gate_result=_native_gate.pre_execution_gate(
+            intent="default", chunked=False, any_generate=False, config_dict=config
+        ),
+    )
+    options = pipeline_kwargs(job)
+    options["tuning"] = dataclasses.replace(options["tuning"], resident_fallback=False)
+    if (sink := planning_sink(job)) is not None:
+        options["sink"] = sink
+    return options

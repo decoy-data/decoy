@@ -1,6 +1,7 @@
 """How `decoy run` executes: the one `run_pipeline` call (plain, or `--chunked` as strict stream),
 and the source and target I/O."""
 
+from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -16,7 +17,6 @@ from decoy.cli.extras import (
 from decoy.cli.gate import shown_notice_names
 from decoy.cli.io import (
     DuckDBSourceError,
-    TargetSink,
     check_target_formats,
     declared_file_path,
     declared_sources,
@@ -44,10 +44,11 @@ from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._emptied import emptied_cells
 from decoy.cli.run._outputs import rows_set_aside
-from decoy.cli.run._sink_policy import open_target_sink, record_rows, sink_unused_reason
+from decoy.cli.run._sink_policy import open_target_sink, planning_sink, record_rows
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui import stop_signals
 from decoy.ui.output import OutputMode
+from decoy.ui.progress import memory_event_text, memory_fit_notice
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
@@ -381,6 +382,25 @@ def pipeline_kwargs(ctx: RunContext) -> dict[str, Any]:
     return kwargs
 
 
+def memory_notice(ctx: RunContext) -> Callable[[object], None]:
+    """The run's consumer of the memory notice: print it as it arrives, and record it once as a
+    warning of the run, so a run that then fails still carries it. `--quiet` silences the line,
+    not the record."""
+    show = memory_fit_notice(ctx.state)
+
+    def on_event(event: object) -> None:
+        show(event)
+        said = memory_event_text(event)
+        if said is None:
+            return
+        from decoy_engine.reasons.route import MEMORY_MAY_NOT_FIT
+
+        if all(w["code"] != MEMORY_MAY_NOT_FIT for w in ctx._cli_warnings):
+            ctx.add_cli_warning(MEMORY_MAY_NOT_FIT, said)
+
+    return on_event
+
+
 def explain(ctx: RunContext) -> PlanView:
     """Plan the run the same call `execute` makes and return the engine's `RoutePlan`.
 
@@ -393,7 +413,7 @@ def explain(ctx: RunContext) -> PlanView:
         resolved_source_config(ctx.config_dict, ctx.config.parent),
         ctx.sources,
         base_dir=ctx.config.parent,
-        **({} if sink_unused_reason(ctx) is not None else {"sink": TargetSink.for_planning()}),
+        **({} if (sink := planning_sink(ctx)) is None else {"sink": sink}),
         **pipeline_kwargs(ctx),
     )
 

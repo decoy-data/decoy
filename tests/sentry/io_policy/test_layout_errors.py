@@ -212,6 +212,7 @@ WARNING_SNAPSHOT = frozenset(
 )
 CLI_GATE_SNAPSHOT = frozenset(
     {
+        "capacity.memory",
         "capacity.out_of_core_fk",
         "capacity.plan_uncompilable",
         "capacity.source_unreadable",

@@ -411,8 +411,8 @@ class RunContext:
         return category is not None
 
     def add_cli_warning(self, code: str, message: str, **at: str) -> None:
-        """Record a CLI warning for the run summary, the only place it is printed. `at` is the
-        `table` and `column` it is about, if any."""
+        """Record a CLI warning for the run summary. `at` is the `table` and `column` it is
+        about, if any."""
         self._cli_warnings.append(warning_entry(code, message, **at))
 
 
