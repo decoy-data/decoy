@@ -22,7 +22,7 @@ from decoy.cli.extras import (
     translate_missing_extra,
     translate_ner_unavailable,
 )
-from decoy.cli.gate import PreRunCheckError, capacity_codes
+from decoy.cli.gate import PreRunCheckError, aggregate_fix, capacity_codes
 from decoy.cli.io import (
     OUTPUT_DIR_UNUSABLE,
     LayoutError,
@@ -90,6 +90,8 @@ def config_caused_generation_codes() -> frozenset[str]:
 _CAPACITY_HINT = fallback_text(
     "this job needs more memory than this host has; use a larger tier or reduce the job."
 )
+
+
 _VERBOSE_HINT = fallback_text("rerun with --verbose for the full traceback.")
 
 
@@ -261,7 +263,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     elif pre_run or keyed_refusal or verdict:
         hint = None  # the refusal or verdict says it all; a verdict is not a crash
     else:
-        hint = _VERBOSE_HINT
+        hint = aggregate_fix(exc, getattr(ctx, "config_dict", None)) or _VERBOSE_HINT
 
     # The one code of the envelope: the refusal's, the post-scan reason, the capacity code or
     # the native gate's. Only a valid reason code is promoted; `emit_error` would refuse the rest.

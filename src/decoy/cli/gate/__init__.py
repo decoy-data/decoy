@@ -22,6 +22,7 @@ from decoy.cli.gate._layers import (
 )
 from decoy.cli.gate._messages import counted_warning, finding_message, is_advice
 from decoy.cli.gate._models import model_finding
+from decoy.cli.gate._plan_text import aggregate_fix
 from decoy.cli.gate._problem_text import (
     compile_warning_text,
     config_failure_text,
@@ -47,6 +48,7 @@ __all__ = [
     "GateResult",
     "GateRoute",
     "PreRunCheckError",
+    "aggregate_fix",
     "cap_error_text",
     "capacity_codes",
     "check_before_run",

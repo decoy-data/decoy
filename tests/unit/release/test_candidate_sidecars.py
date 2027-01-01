@@ -793,7 +793,7 @@ def record(version: str) -> dict[str, str]:
         "schema": cand.SCHEMA,
         "cli_version": version,
         "cli_sha": "a" * 40,
-        "engine_tag": "v0.28.33",
+        "engine_tag": "v0.28.35",
         "engine_commit": "b" * 40,
         "sha256sums_sha256": "c" * 64,
     }
