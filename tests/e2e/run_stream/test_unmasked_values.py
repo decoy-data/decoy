@@ -7,15 +7,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.run._unmasked import UnmaskedCounter
+from decoy.cli.run._unmasked import UnmaskedCounter, unmasked_warnings
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
 
@@ -108,22 +108,21 @@ def test_every_surface_names_the_column_and_counts_rows(
         assert MAIL not in output and IBAN not in output
 
 
-def test_a_column_the_pipeline_does_not_name_is_shown_by_position(tmp_path: Path) -> None:
-    # A Parquet source may hold a column the pipeline does not list; a CSV run refuses one.
-    pipeline = _pipeline(tmp_path, ["id", "1"], [_hash("id")], unlisted="warn")
-    pq.write_table(pa.table({"id": ["1"], "extra": [MAIL]}), tmp_path / "people.parquet")
-    config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
-    config["sources"]["people"] = {
-        "type": "file",
-        "format": "parquet",
-        "path": str(tmp_path / "people.parquet"),
+def test_a_column_the_pipeline_does_not_name_is_shown_by_position() -> None:
+    # `run` refuses an undeclared source column today, so the label rule is checked directly:
+    # a name the pipeline does not declare may be a data value of a file without a header.
+    config = {
+        "tables": [{"name": "people", "columns": [{"name": "id", "strategy": "passthrough"}]}],
+        "targets": {"people": {"type": "file", "format": "csv", "path": "o.csv"}},
     }
-    pipeline.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    counter = UnmaskedCounter(config)
+    counter.observe("people", pa.table({"id": ["1"], MAIL: [MAIL]}))
+    ctx = SimpleNamespace(_unmasked=counter, config_dict=config, _sink=None, sample=None)
 
-    result = _run(pipeline, "--json")
+    (entry,) = unmasked_warnings(ctx)
 
-    assert result.exit_code == 0, result.output
-    assert _found(json.loads(result.stdout)["warnings"]) == [("people", "#2", "email", 1)]
+    assert (entry["column"], entry["detail"]) == ("#2", {"kind": "email", "rows": 1})
+    assert MAIL not in json.dumps(entry)
 
 
 def test_masked_columns_and_other_values_say_nothing(tmp_path: Path) -> None:
