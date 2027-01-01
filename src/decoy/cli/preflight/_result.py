@@ -7,18 +7,20 @@ from typing import TYPE_CHECKING, Any
 
 from decoy._display import Loc
 from decoy._safe_messages import checked, render
-from decoy._text_codes import (
-    ADVICE_CODE,
-)
+from decoy._text_codes import ADVICE_CODE
+from decoy._text_codes import CAPACITY_CHECK as CAPACITY_CHECK
+from decoy._text_codes import DECLARED_COLUMNS_CHECK as DECLARED_COLUMNS_CHECK
+from decoy._text_codes import NATIVE_COMPANION_CHECK as NATIVE_COMPANION_CHECK
+from decoy._text_codes import PLAN_UNCOMPILABLE_CHECK as PLAN_UNCOMPILABLE_CHECK
+from decoy._text_codes import SOURCE_UNREADABLE_CHECK as SOURCE_UNREADABLE_CHECK
 from decoy.cli.gate._messages import is_advice
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
-# The capacity check's name; `decoy.cli.gate` keys its chunked-route rule on it.
+# The check names are spelled in `decoy._text_codes`; `decoy.cli.gate` keys its chunked-route rule
+# on CAPACITY_CHECK, and PLAN_UNCOMPILABLE_CHECK is not it, so the downgrade leaves it a FAIL.
 MEMORY_CHECK = ADVICE_CODE
-# A plan the engine cannot compile, found while pricing capacity. Not CAPACITY_CHECK, so the
-# chunked-route downgrade leaves it a FAIL.
 
 
 def _checked(message: SafeText) -> SafeText:
