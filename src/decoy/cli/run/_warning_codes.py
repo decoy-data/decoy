@@ -19,7 +19,6 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(NOTIFY_REASONS) | frozenset(
         CELLS_EMPTIED,
         SENTINEL_CELLS_EMPTIED,
         "chunked_key_check_not_run",
-        "delivery_cleanup_incomplete",
         "post_scan_report_write_failed",
         "run_result_build_failed",
         "run_result_write_failed",
@@ -29,9 +28,11 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(NOTIFY_REASONS) | frozenset(
 )
 
 
-def warning_entry(code: str, message: str, **more: object) -> dict:
-    """One warning of the run, refused unless its code is listed here or is one of the engine
-    codes the CLI repeats."""
+def warning_entry(
+    code: str, message: str, *, listed: frozenset[str] = CLI_WARNING_CODES, **more: object
+) -> dict:
+    """One warning of the run, refused unless its code is `listed` or is one of the engine codes
+    the CLI repeats."""
     from decoy_engine.reasons.decoy import DELIVERY_POINTER_MOVED, DELIVERY_ROLLED_BACK
     from decoy_engine.reasons.plan import NAMESPACE_KEY_TYPES_DIFFER
     from decoy_engine.reasons.warning import DRIFT_NOT_CHECKED
@@ -42,6 +43,6 @@ def warning_entry(code: str, message: str, **more: object) -> dict:
         DRIFT_NOT_CHECKED,
         NAMESPACE_KEY_TYPES_DIFFER,
     )
-    if code not in CLI_WARNING_CODES and code not in engine_codes:
+    if code not in listed and code not in engine_codes:
         raise ValueError(f"unknown CLI warning code: {code!r}")
     return {"code": code, "message": message, **more}

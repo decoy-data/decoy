@@ -51,8 +51,8 @@ def emptied_cells(metrics: Mapping[str, Any]) -> list[dict]:
 def _reportable(ctx: RunContext) -> list[dict]:
     """The entries this run may report, for the tables it set out to write.
 
-    A withheld delivery and a discarded sample report none, and a failed run asks for none
-    (`count_warnings`), so a count never speaks of output that did not go out. A table with no
+    A withheld delivery and a discarded sample report none, and a failed run has dropped its
+    counts (`RunContext.run_failed`), so a count never speaks of output that did not go out. A table with no
     target is not written, so it is not counted; the entry with no name is kept only when every
     table is written."""
     entries = getattr(ctx, "_emptied", None)

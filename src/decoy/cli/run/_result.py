@@ -251,7 +251,7 @@ def _build(
 
     # A refusal before the run starts has read no config: it names none and holds no table.
     config = {} if early else _config(ctx)
-    failed = category is not None
+    failed = ctx.run_failed(category)
     facts = None if ctx._collector is None else ctx._collector.snapshot()
     execution = ctx._execution
     delivery = delivery_facts(ctx, config, vault_failed=vault_failed)
@@ -292,12 +292,12 @@ def _build(
     restricted = disclosure is Disclosure.RESTRICTED
     payload = document.to_payload()
     payload["warnings"] = _capped(
-        [*payload["warnings"], *_own_warnings(ctx, restricted=restricted, failed=failed)]
+        [*payload["warnings"], *_own_warnings(ctx, restricted=restricted)]
     )
     return verified_payload(document, _guarded(payload, restricted)), document.exit_code
 
 
-def _own_warnings(ctx: RunContext, *, restricted: bool, failed: bool) -> list[dict]:
+def _own_warnings(ctx: RunContext, *, restricted: bool) -> list[dict]:
     """The warnings of the run that the engine did not raise, counted as the engine counts its
     own, which are in the document already. A restricted run names no table or column."""
     from decoy_engine.reasons import approve_name
@@ -305,7 +305,7 @@ def _own_warnings(ctx: RunContext, *, restricted: bool, failed: bool) -> list[di
     counts: dict[tuple, int] = {}
     raw, keyed = getattr(ctx, "raw_cfg", None), getattr(ctx, "resolver", None) is not None
     seeded = seed_warnings(raw, key_in_effect=keyed)
-    for warning in (*seeded, *ctx._cli_warnings, *count_warnings(ctx, failed=failed)):
+    for warning in (*seeded, *ctx._cli_warnings, *count_warnings(ctx)):
         at = tuple(
             None if restricted else approve_name(warning.get(part)) for part in ("table", "column")
         )

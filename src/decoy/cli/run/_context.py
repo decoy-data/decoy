@@ -37,7 +37,7 @@ from decoy.cli.io import (
     parse_flags,
     pipeline_label,
 )
-from decoy.cli.run._warning_codes import CLI_WARNING_CODES as CLI_WARNING_CODES
+from decoy.cli.run._warning_codes import CLI_WARNING_CODES as _LISTED_CODES
 from decoy.cli.run._warning_codes import warning_entry
 from decoy.ui.output import ErrorContext, OutputState, error_context
 from decoy.ui.theme import warn
@@ -50,12 +50,14 @@ if TYPE_CHECKING:
 # preview can tell whether it was passed.
 DEFAULT_CHUNK_SIZE = 100_000
 
-# The delivery-cleanup warning: `_deliver` records it, `with_cleanup` projects it.
+# The delivery-cleanup warning: `_deliver` records it, `with_cleanup` projects it. This module
+# spells it, so it adds it to the codes `add_cli_warning` takes.
 CLEANUP_CODE = "delivery_cleanup_incomplete"
 CLEANUP_TEXT = (
     "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
     "the outputs."
 )
+CLI_WARNING_CODES: frozenset[str] = _LISTED_CODES | {CLEANUP_CODE}
 
 # The machine-readable `code` of each refusal the CLI raises itself for a delivery. Closed, like
 # `CLI_WARNING_CODES`: a new code is added here and pinned by a registry test.
@@ -406,10 +408,16 @@ class RunContext:
                 raise flag
         return list(self._duckdb)
 
+    def run_failed(self, category: str | None) -> bool:
+        """Whether this run failed. A failed run reports no count of emptied cells."""
+        if category is not None:
+            self._emptied = []
+        return category is not None
+
     def add_cli_warning(self, code: str, message: str, **at: str) -> None:
         """Record a CLI warning for the run summary, the only place it is printed. `at` is the
         `table` and `column` it is about, if any."""
-        self._cli_warnings.append(warning_entry(code, message, **at))
+        self._cli_warnings.append(warning_entry(code, message, listed=CLI_WARNING_CODES, **at))
 
 
 def sample_discarded(ctx: RunContext) -> bool:

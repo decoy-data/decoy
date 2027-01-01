@@ -466,3 +466,32 @@ def test_a_failure_after_every_table_is_written_leaves_no_count(
     assert list(tmp_path.rglob("people.out.csv")), "the table was published"
     assert json.loads(document.read_text(encoding="utf-8"))["tables"]
     _assert_no_counts(result, document, evidence)
+
+
+def test_more_columns_than_the_result_document_lists_still_give_a_result_file(
+    tmp_path: Path,
+) -> None:
+    columns = [
+        {"name": f"c{i}", "strategy": "passthrough", "error_policy": "null", **INTEGER}
+        for i in range(300)
+    ]
+    header = ",".join(c["name"] for c in columns)
+    (tmp_path / "wide.csv").write_text(f"{header}\n{','.join([BAD] * 300)}\n", encoding="utf-8")
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 3},
+        "sources": {"wide": csv_source(tmp_path / "wide.csv")},
+        "tables": [{"name": "wide", "columns": columns}],
+        "targets": {
+            "wide": {"type": "file", "format": "csv", "path": str(tmp_path / "wide.out.csv")}
+        },
+    }
+    pipeline = tmp_path / "p.yaml"
+    pipeline.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    document = tmp_path / "result.json"
+
+    result = _run(pipeline, "plain", "--result", str(document))
+
+    assert result.exit_code == 0, result.output
+    listed = json.loads(document.read_text(encoding="utf-8"))["warnings"]
+    assert sum(w["count"] for w in listed if w["code"] == ON_ERROR) == 300
