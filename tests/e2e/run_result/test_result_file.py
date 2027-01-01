@@ -330,3 +330,18 @@ def test_flag_rule_refusal_writes_no_result(tmp_path: Path) -> None:
     assert "result" not in payload
     assert not out.exists()
     assert str(cfg) not in result.stdout
+
+
+def test_an_early_result_reserves_only_the_side_files_the_route_makes(tmp_path: Path) -> None:
+    """A run with no local output writes no lock beside `--evidence-out`, so that name is free."""
+    cfg = _write(tmp_path)
+    raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    raw["targets"] = {}
+    cfg.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    lock = tmp_path / ".ev.json.decoy-lock"
+    args = ["run", str(cfg), "--json", "--notify", "bogus"]
+    evidence = ["--evidence-out", str(tmp_path / "ev.json")]
+    result = runner.invoke(app, [*args, *evidence, "--result", str(lock)])
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.stdout)["result_status"]["file"] == "written"
+    assert lock.exists()
