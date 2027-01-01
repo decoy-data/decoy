@@ -21,6 +21,7 @@ def _check_memory(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccumulato
     be read piece by piece, so this check reads no table whole. A job that cannot be planned here
     is not assessed: the other checks report why."""
     from decoy_engine import DecoyError, RunTuning, __version__, explain_pipeline
+
     from decoy.cli._sources import declared_sources, resolved_source_config
     from decoy.cli.io import lazy_sources
     from decoy.ui.progress import memory_text

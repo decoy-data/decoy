@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Iterator
+from typing import TYPE_CHECKING, Any, Iterator, cast
 
 from rich.progress import (
     BarColumn,
@@ -248,11 +248,11 @@ def memory_text(need: int, limit: int, *, container: bool, due: bool) -> SafeTex
             "Memory: this job may need about {n}.{nt} GB and this computer has {l}.{lt} GB.",
             counts=counts,
         )
-    if not due:
-        return text
-    return SafeText.literal_template(
-        "{said} The run goes on, but it may be stopped before it ends.", texts={"said": text}
-    )
+    if due:
+        text = SafeText.literal_template(
+            "{said} The run goes on, but it may be stopped before it ends.", texts={"said": text}
+        )
+    return cast("SafeText", text)
 
 
 def memory_sentence(memory: Mapping[str, int], *, due: bool) -> str:
@@ -286,10 +286,10 @@ def memory_fit_notice(state: OutputState) -> Callable[[object], None]:
         if getattr(event, "kind", None) != "warning" or getattr(event, "code", None) != code:
             return
         record = getattr(event, "reason", None)
-        if memory_fit_slots(record) is None:
+        if record is None or memory_fit_slots(record) is None:
             return
         state.err_console.print(
-            memory_sentence(dict(record.context.counts), due=True),
+            memory_sentence(dict(cast("Any", record).context.counts), due=True),
             markup=False,
             highlight=False,
             soft_wrap=True,
