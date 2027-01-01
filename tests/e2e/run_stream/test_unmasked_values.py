@@ -1,4 +1,4 @@
-"""A run warns when a column it passes through holds an email address or an IBAN.
+"""A run warns when a column that goes out unmasked holds an email address or an IBAN.
 
 All values are made up.
 """
@@ -102,8 +102,8 @@ def test_every_surface_names_the_column_and_counts_rows(
     # The run result counts per column: both kinds' rows together.
     assert [w["count"] for w in counted] == [3]
     text = " ".join(human.output.split())
-    assert "column note is passed through and holds an email address in 1 row" in text
-    assert "column note is passed through and holds an IBAN in 2 rows" in text
+    assert "column note goes out unmasked and holds an email address in 1 row" in text
+    assert "column note goes out unmasked and holds an IBAN in 2 rows" in text
     for output in (machine.output, human.output, evidence.read_text(), document.read_text()):
         assert MAIL not in output and IBAN not in output
 
@@ -137,6 +137,25 @@ def test_masked_columns_and_other_values_say_nothing(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert FOUND not in result.stdout and INCOMPLETE not in result.stdout
+
+
+def test_a_derived_column_without_a_rule_is_counted_and_with_one_is_not(tmp_path: Path) -> None:
+    rows = ["id,note", f"1,{MAIL}"]
+    columns = [_keep("id"), _keep("note")]
+    derive = [{"op": "derive", "column": "copy", "expression": "note"}]
+    found = {}
+    for case, extra in (("bare", []), ("ruled", [_hash("copy")])):
+        folder = tmp_path / case
+        folder.mkdir()
+        pipeline = _pipeline(folder, rows, [*columns, *extra])
+        config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
+        config["tables"][0]["transforms"] = derive
+        pipeline.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+        result = _run(pipeline, "--json")
+        assert result.exit_code == 0, result.output
+        found[case] = [w[1] for w in _found(json.loads(result.stdout)["warnings"])]
+
+    assert found == {"bare": ["copy", "note"], "ruled": ["note"]}
 
 
 def test_a_failing_count_changes_nothing_but_says_so(

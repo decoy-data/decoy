@@ -1,6 +1,6 @@
-"""Email addresses and IBANs in the columns a run passes through: counted on what it writes.
+"""Email addresses and IBANs in the columns that go out unmasked: counted on what a run writes.
 
-The engine says which written columns pass through and whether a cell holds one. This module only
+The engine says which written columns go out unmasked and whether a cell holds one. This module only
 counts rows, and reports them for the tables that went out. It never stops or changes a run.
 """
 
@@ -13,14 +13,14 @@ from decoy._safe_messages import name_text, render
 from decoy.cli.io import deliverable
 from decoy.cli.run._context import delivery_withheld, sample_discarded
 from decoy.cli.run._warning_codes import warning_entry
-from decoy.ui.unmasked import passed_through_sentence
+from decoy.ui.unmasked import unmasked_value_sentence
 
 if TYPE_CHECKING:
     import pyarrow as pa
 
     from decoy.cli.run._context import RunContext
 
-_INCOMPLETE = "The check of passed-through columns did not finish."
+_INCOMPLETE = "The check of unmasked columns did not finish."
 
 
 class UnmaskedCounter:
@@ -52,7 +52,7 @@ class UnmaskedCounter:
                 self.rows[key] = self.rows.get(key, 0) + rows
 
     def _left(self, table: str, names: list[str]) -> list[tuple[int, str]]:
-        """The written columns that pass through, asked of the engine once per table and shape."""
+        """The written columns that go out unmasked, asked once per table and shape."""
         from decoy_engine.verification import passthrough_columns
 
         shape = (table, tuple(names))
@@ -91,7 +91,7 @@ def unmasked_warnings(ctx: RunContext) -> list[dict]:
         found.append(
             warning_entry(
                 UNMASKED_VALUE_FOUND,
-                passed_through_sentence(shown, column, kind, rows),
+                unmasked_value_sentence(shown, column, kind, rows),
                 table=shown,
                 column=column,
                 detail={"kind": kind, "rows": rows},

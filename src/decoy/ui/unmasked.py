@@ -197,8 +197,8 @@ def print_unmasked(
         console.print(*parts, soft_wrap=True)
 
 
-def passed_through_sentence(table: str, column: str, kind: str, rows: int) -> str:
-    """One line of what a written, passed-through column holds: names, a kind and a count."""
+def unmasked_value_sentence(table: str, column: str, kind: str, rows: int) -> str:
+    """One line of what a column that goes out unmasked holds: names, a kind and a count."""
     what = "an email address" if kind == "email" else f"an {KIND_NAMES[kind]}"
     where = "1 row" if rows == 1 else f"{rows} rows"
-    return f"table {table}, column {column} is passed through and holds {what} in {where}"
+    return f"table {table}, column {column} goes out unmasked and holds {what} in {where}"
