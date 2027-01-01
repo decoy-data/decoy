@@ -37,6 +37,10 @@ pipeline {
 | `name <- table.column` | A value drawn from another generated table, so the tables join |
 | `name = expression` | A value computed from the columns above it |
 
+`derived_aggregate(op, column)` needs a column it can calculate with: `sum` and `mean` take
+numbers, `min` and `max` also dates, and `count` takes every column. Give a generated column a
+number type with `output_type`, and a masked one with `logical_type`.
+
 A `name = expression` of a generate table has the functions `concat`, `slice`, `days_between`, `if`
 and `case_when`. A `where` or `name = ...` line of a masked table does not: there, join text with `+`.
 
