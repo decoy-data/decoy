@@ -19,10 +19,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from decoy_engine.io import PANDAS_DEFAULT_NA_VALUES
 from scripts.qa.corpus.synthea import REGISTRY
 from scripts.qa.invariants import Rows, Violation, i1_leaks, i6_exit, i7_errors, with_nulls
 from scripts.qa.matrix.checks import read_csv
-from scripts.qa.prodsim._outputs import READER_WORDS, RECORD_SURFACES
+from scripts.qa.prodsim._outputs import RECORD_SURFACES
 
 from tests.e2e.f31_canary._harness import make_root, run_command
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV, TEST_MASK_SECRET_REF
@@ -37,6 +38,8 @@ OTHER_SECRET = b"decoy-test-only-another-key-0032".hex()
 # they pass `--no-native`, because CI and the ordinary node environments have no companion.
 NATIVE = os.environ.get(OPT_IN) == "1"
 NATIVE_ARGS = () if NATIVE else ("--no-native",)
+# The words that the CSV reader takes for an empty cell, the engine's own list.
+READER_WORDS = frozenset(PANDAS_DEFAULT_NA_VALUES) - {""}
 
 Data = dict[str, Rows]
 

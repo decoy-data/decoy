@@ -12,7 +12,7 @@ tables:
       - {name: CODE, strategy: passthrough}
       - {name: DESCRIPTION, strategy: passthrough}
       - {name: VALUE, strategy: passthrough}
-      - {name: UNITS, strategy: passthrough}
+      - {name: UNITS, strategy: passthrough, logical_type: string, parse_format: {id: string/exact/v1}}
       - {name: TYPE, strategy: passthrough}
 targets:
   observations: {type: file, format: parquet, path: ./observations.parquet}
