@@ -339,7 +339,7 @@ def test_a9_every_folder_is_synced_after_its_last_backup_and_before_the_first_re
     monkeypatch.setattr(_atomic, "fsync_directory", sync)
     monkeypatch.setattr(_atomic, "_publish", publish)
 
-    publish_staged(targets, journal=FolderJournal(out))
+    publish_staged(targets, placing=lambda: None, journal=FolderJournal(out))
 
     first = next(i for i, e in enumerate(events) if e[0] == "publish")
     for folder in (out.resolve(), sub.resolve()):
@@ -391,7 +391,7 @@ def test_a10_every_folder_is_synced_after_the_last_restore_and_before_the_journa
     monkeypatch.setattr(Path, "unlink", unlink)
 
     with pytest.raises(AtomicWriteError):
-        publish_staged(targets, journal=FolderJournal(out))
+        publish_staged(targets, placing=lambda: None, journal=FolderJournal(out))
 
     last_restore = max(i for i, e in enumerate(events) if e[0] == "restore")
     gone = next(i for i, e in enumerate(events) if e[0] == "unlink")
@@ -416,7 +416,7 @@ def test_a11_a_failed_sync_during_rollback_keeps_the_journal_and_the_next_open_f
 
     monkeypatch.setattr(_atomic, "fsync_directory", sync)
     with pytest.raises(AtomicWriteError):
-        publish_staged(targets, journal=FolderJournal(out))
+        publish_staged(targets, placing=lambda: None, journal=FolderJournal(out))
     assert (out / JOURNAL_NAME).exists()
 
     monkeypatch.undo()
@@ -483,7 +483,7 @@ def test_b1_an_interrupt_after_the_journal_is_gone_keeps_the_committed_files(
     monkeypatch.setattr(_atomic, "fsync_directory", sync)
 
     with pytest.raises(KeyboardInterrupt):
-        publish_staged(targets, journal=FolderJournal(out))
+        publish_staged(targets, placing=lambda: None, journal=FolderJournal(out))
 
     # The unlink is the commit point: a journal that is gone cannot be rolled back from.
     assert (out / "a.csv").read_bytes() == b"new-a.csv"
@@ -557,7 +557,7 @@ def test_b5_names_with_a_backslash_or_a_newline_round_trip_through_the_journal(
         staged.write_bytes(b"new")
         targets.append(StagedTarget(out / name, staged, created))
 
-    publish_staged(targets, journal=FolderJournal(out))
+    publish_staged(targets, placing=lambda: None, journal=FolderJournal(out))
 
     assert [(out / n).read_bytes() for n in names] == [b"new", b"new"]
     assert not (out / JOURNAL_NAME).exists()

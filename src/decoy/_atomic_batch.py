@@ -442,7 +442,7 @@ def publish_staged(
     targets: Sequence[StagedTarget],
     *,
     journal: BatchJournal | None,
-    placing: Callable[[], None] = lambda: None,
+    placing: Callable[[], None],
     check: Callable[[list[Path]], None] | None = None,
     claim_dir: Path | None = None,
     outcome: BatchOutcome | None = None,
