@@ -78,8 +78,10 @@ def unmasked_warnings(ctx: RunContext) -> list[dict]:
     if counter is None or delivery_withheld(ctx) or sample_discarded(ctx):
         return []
     written = deliverable(ctx.config_dict)
+    # Names the pipeline states itself: its column entries and the columns its `derive`s make.
     declared = {
         t.get("name"): {c.get("name") for c in t.get("columns") or ()}
+        | {op.get("column") for op in t.get("transforms") or () if op.get("op") == "derive"}
         for t in ctx.config_dict.get("tables") or ()
     }
     found = []
