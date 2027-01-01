@@ -77,7 +77,7 @@ storage, and need a failed run to restart without redoing finished tables.
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
 | Memory work: DECIMAL-CHUNKED, CALC-CHUNKED, QUARANTINE-CHUNKED | [run](../groups/run.md) | decimal, currency and calculated columns in chunks (decided 2026-12-31); setting bad rows aside in chunks (decided 2027-01-01) | not sized |
-| Memory work: linked tables | [run](../groups/run.md) | the Parquet part of LINKED-CHUNKED; OOC-DATE-BUCKET, OOC-COLUMN-FALLBACK, OOC-SELF-REF, OOC-FROM-PARENT and the row-error channel of OOC-QUARANTINE, so linked jobs with shifted dates, `fpe` keys or a table that points to itself run on disk (decided 2026-12-31) | not sized |
+| Memory work: linked tables | [run](../groups/run.md) | OOC-DATE-BUCKET, OOC-COLUMN-FALLBACK, OOC-SELF-REF, OOC-FROM-PARENT and the row-error channel of OOC-QUARANTINE, so linked jobs with shifted dates, `fpe` keys or a table that points to itself run on disk (decided 2026-12-31) | not sized |
 | 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
 | 85 F23 resume, CLI half | [run](../groups/run.md) | R2 to R5 (RE1 and R1 are merged) | 4 |
 | SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 0.1.0 and the first decline reason ships inside 0.1.0 row ROUTE-LABEL-TRUTH (decided 2026-11-22) | about 2 |
