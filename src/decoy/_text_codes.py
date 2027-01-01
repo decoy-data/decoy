@@ -105,7 +105,7 @@ STATISTICAL_NUMERIC_RANGE_ONLY = "statistical_numeric_range_only"
 VALIDATION_ERROR = "validation_error"
 CLOUD_ENDPOINT_UNSUPPORTED = "cloud_endpoint_unsupported"
 MISSING_EXTRA = "missing_extra"
-TARGET_FORMAT_SUFFIX_MISMATCH = "target_format_suffix_mismatch"
+TARGET_SUFFIX_MISMATCH = "target_format_suffix_mismatch"
 TARGET_FORMAT_UNKNOWN = "target_format_unknown"
 # Preflight check names that become finding codes.
 CAPACITY_CHECK = "capacity.out_of_core_fk"
@@ -124,7 +124,7 @@ CLI_GATE_CODES = frozenset(c for c in _LOADER_CODES) | {
     VALIDATION_ERROR,
     CLOUD_ENDPOINT_UNSUPPORTED,
     MISSING_EXTRA,
-    TARGET_FORMAT_SUFFIX_MISMATCH,
+    TARGET_SUFFIX_MISMATCH,
     TARGET_FORMAT_UNKNOWN,
     CAPACITY_CHECK,
     PLAN_UNCOMPILABLE_CHECK,
