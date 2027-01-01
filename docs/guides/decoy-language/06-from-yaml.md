@@ -137,9 +137,11 @@ sets the date format and declares no `logical_type`.
 ## Typed columns with --chunked
 
 `decoy run --chunked` takes a column whose `logical_type` is `string`, `integer` or `date`
-(`as text` and `as integer` in a `.decoy` file), with `error_policy` `fail` or `null`. The values
-and counts are the same as without `--chunked`. A value that fails late in the file stops the run,
-and nothing is written.
+(`as text` and `as integer` in a `.decoy` file), with `error_policy` `fail` or `null`. A finished
+run has the same values and counts as without `--chunked`.
+
+- With `fail`, a bad value stops the run and nothing is written, also when it is late in the file.
+- With `null`, the cell becomes empty and is counted, and the run goes on.
 
 A `decimal` or `currency` type, `error_policy: quarantine` and `output_format` need the whole
 table. `--chunked` refuses them with `streaming_unavailable`, so run such a file without it.
