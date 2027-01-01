@@ -20,7 +20,7 @@ from decoy.cli.gate._layers import (
     run_gate_on_config,
     schema_findings,
 )
-from decoy.cli.gate._messages import finding_message
+from decoy.cli.gate._messages import counted_warning, finding_message, is_advice
 from decoy.cli.gate._models import model_finding
 from decoy.cli.gate._problem_text import (
     compile_warning_text,
