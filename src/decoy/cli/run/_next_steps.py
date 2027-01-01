@@ -53,6 +53,54 @@ def next_step(exc: BaseException, config: dict[str, Any] | None) -> "Step | None
     return None
 
 
+def step_for(code: str) -> "SafeText | None":
+    """The next step a run gives for `code`, for `decoy explain`; None when it gives none."""
+    from decoy_engine import reasons
+
+    if code == str(reasons.decoy.ROW_ERRORS_FAILED):
+        return _row_hint(None)
+    if code == str(reasons.runtime.FILTER_EXPRESSION_ERROR):
+        return _filter_hint()
+    if code == str(reasons.runtime.FPE_UNENCRYPTABLE_DOMAIN):
+        return _short_value_hint()
+    return None
+
+
+def _row_hint(strategy: str | None) -> "SafeText":
+    from decoy_engine.safe_output import SafeText
+
+    if strategy == "date_shift":
+        return _typed(
+            SafeText.const(
+                "Check that `provider_config.date_format` matches the values, or fix those values."
+            )
+        )
+    return _typed(SafeText.const("Fix those values or change the column's rule."))
+
+
+def _filter_hint() -> "SafeText":
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "Check that each column the filter names is in the table. A column from a CSV file "
+            "is text: compare it with a quoted word (text order), or declare its type to compare "
+            "numbers."
+        )
+    )
+
+
+def _short_value_hint() -> "SafeText":
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.const(
+            "`fpe` needs at least 6 digits, or as many characters of its charset as give a "
+            "million combinations. Use `hash` or `redact` for a column with short values."
+        )
+    )
+
+
 def _typed(text: object) -> "SafeText":
     return cast("SafeText", text)
 
@@ -95,13 +143,7 @@ def _row_errors(exc: BaseException, tables: list[dict[str, Any]]) -> "Step | Non
             names=names,
             counts=counts,
         )
-    if strategy == "date_shift":
-        hint = SafeText.const(
-            "Check that `provider_config.date_format` matches the values, or fix those values."
-        )
-    else:
-        hint = SafeText.const("Fix those values or change the column's rule.")
-    return _typed(error), _typed(hint)
+    return _typed(error), _row_hint(strategy)
 
 
 def _filter(tables: list[dict[str, Any]]) -> "Step | None":
@@ -125,11 +167,7 @@ def _filter(tables: list[dict[str, Any]]) -> "Step | None":
             "A filter could not be evaluated. The tables with a filter are {tables}.",
             texts={"tables": listed},
         )
-    hint = SafeText.const(
-        "Check that each column the filter names is in the table. A column from a CSV file is "
-        "text: compare it with a quoted word (text order), or declare its type to compare numbers."
-    )
-    return _typed(error), _typed(hint)
+    return _typed(error), _filter_hint()
 
 
 def _named(name: str) -> "SafeText":
@@ -165,8 +203,4 @@ def _short_value(tables: list[dict[str, Any]], strategy: object) -> "Step | None
             "A value in an `fpe` column is too short to encrypt. The `fpe` columns are {columns}.",
             texts={"columns": joined(found)},
         )
-    hint = SafeText.const(
-        "`fpe` needs at least 6 digits, or as many characters of its charset as give a million "
-        "combinations. Use `hash` or `redact` for a column with short values."
-    )
-    return _typed(error), _typed(hint)
+    return _typed(error), _short_value_hint()

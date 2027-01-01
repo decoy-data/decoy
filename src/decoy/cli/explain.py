@@ -128,6 +128,8 @@ def _code_topic(code: str) -> _Topic | None:
     from decoy_engine import reasons
     from decoy_engine.safe_output import safe_reason_summary
 
+    from decoy.cli.run._next_steps import step_for
+
     specs = reasons.lookup(code)
     lines = [
         render(summary)
@@ -137,7 +139,8 @@ def _code_topic(code: str) -> _Topic | None:
     if not lines:
         return None
     name = str(specs[0].code)
-    body = "\n".join(lines)
+    step = step_for(name)
+    body = "\n".join(lines) if step is None else "\n".join([*lines, "", render(step)])
     return _Topic(name=name, summary=lines[0], body=body)
 
 

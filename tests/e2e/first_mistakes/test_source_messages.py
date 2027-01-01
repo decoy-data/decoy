@@ -43,7 +43,9 @@ def test_the_message_says_what_does_not_match(
 ) -> None:
     config, data, expected = CASES[name]
     found = both(tmp_path, monkeypatch, caplog, config, data=data)
-    assert messages(found) == [expected]
+    (message,) = messages(found)
+    assert message.startswith(expected + " [source_file.")
+    assert message.endswith("]")
     assert (found["validate exit"], found["run exit"]) == ("1", "1")
 
 

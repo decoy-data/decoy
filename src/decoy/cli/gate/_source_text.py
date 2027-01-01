@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from decoy._safe_slots import count_slot, name_slot
+from decoy._safe_slots import count_slot, name_slot, token_slot
 from decoy.cli.gate._place import config_place
 from decoy.cli.gate._source_refusal import source_file_refusal
 
@@ -28,7 +28,21 @@ def source_line(
 
 
 def source_file_text(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | None":
-    """The message for a source refusal the job file can answer, else None."""
+    """The message for a source refusal the job file can answer, led to its code as the schema
+    refusals are, else None."""
+    from decoy_engine.safe_output import SafeText
+
+    said = _said(exc, raw, base_dir)
+    if said is None:
+        return None
+    code = token_slot(str(getattr(exc, "code", "")))
+    return _typed(
+        SafeText.literal_template("{said} [{code}]", texts={"said": said}, names={"code": code})
+    )
+
+
+def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | None":
+    """What to do, for the codes this module answers."""
     from decoy_engine import reasons
     from decoy_engine.safe_output import SafeText
 
