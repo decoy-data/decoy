@@ -227,7 +227,9 @@ def test_names_the_display_rule_withholds_are_shown_by_position(tmp_path: Path) 
 def test_a_table_name_the_display_rule_withholds_is_shown_by_position() -> None:
     names = ["first people", "second people"]
     config = {
-        "tables": [{"name": n, "columns": [{"name": "a", "strategy": "passthrough"}]} for n in names],
+        "tables": [
+            {"name": n, "columns": [{"name": "a", "strategy": "passthrough"}]} for n in names
+        ],
         "targets": {n: {"type": "file", "format": "csv", "path": f"{n}.csv"} for n in names},
     }
     counter = UnmaskedCounter(config)
