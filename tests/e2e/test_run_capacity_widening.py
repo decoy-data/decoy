@@ -150,7 +150,7 @@ def test_a_cyclic_fk_job_over_the_budget_runs_and_says_so(
     config = _keyed_cyclic_config(tmp_path, vault=False)
     result = runner.invoke(app, ["run", str(config), "--max-memory", "1MB", "--json"])
     assert result.exit_code == 0, result.output
-    codes = [w["code"] for w in json.loads(result.output)["warnings"]]
+    codes = [w["code"] for w in json.loads(result.stdout)["warnings"]]
     assert "memory_may_not_fit" in codes
 
 
