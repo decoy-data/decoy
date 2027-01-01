@@ -23,6 +23,7 @@ from decoy.cli.run._context import (
     RunContext,
     shown_published,
 )
+from decoy.cli.run._emptied import emptied_warnings
 from decoy.ui import records
 from decoy.ui.card import set_aside_sentence
 from decoy.ui.output import (
@@ -189,11 +190,22 @@ def with_set_aside_counts(ctx: RunContext, context: ErrorContext) -> ErrorContex
     return context
 
 
-def set_aside_warnings(ctx: RunContext) -> list[dict]:
-    """The counts as warnings of the run result: one per table, its `count` the rows."""
-    return [
+def count_warnings(ctx: RunContext) -> list[dict]:
+    """The run's counts as warnings of the run result: rows set aside (one per table) and cells
+    emptied (one per column and reason), each with its number as `count`."""
+    aside = [
         {"code": ROWS_QUARANTINED, "table": table, "count": rows} for table, rows in _counted(ctx)
     ]
+    emptied = [
+        {
+            "code": w["code"],
+            "table": w["table"],
+            "column": w["column"],
+            "count": w["detail"]["cells"],
+        }
+        for w in emptied_warnings(ctx)
+    ]
+    return [*aside, *emptied]
 
 
 def set_aside_line(ctx: RunContext) -> str | None:

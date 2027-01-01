@@ -273,7 +273,8 @@ def _needs_the_table(kind: str, tmp_path: Path) -> str:
     if kind == "resident-cast":
         column |= _CAST
     else:
-        extra["subset"] = {"seed_table": "people", "fraction": 0.5, "seed": 1}
+        seed = {"table": "people", "mode": "sample", "key_columns": ["pid"], "fraction": 0.5}
+        extra["subset"] = {"seeds": [seed]}
     pq.write_table(pa.table({"pid": [str(i) for i in range(400)]}), tmp_path / "people.parquet")
     config = {
         "version": 2,
@@ -325,7 +326,9 @@ def test_validate_and_the_plan_ask_with_the_same_options(
     assert runner.invoke(app, ["validate", config]).exit_code == EXIT_OK
     plan, validated = asked
     assert plan["out_of_core_budget_bytes"] == validated["out_of_core_budget_bytes"] == 3 * 2**30
-    assert plan.keys() == validated.keys()
+    # A key provider is the run's secret, not an option: `validate` leaves the config's own
+    # reference to the engine.
+    assert plan.keys() - {"key_provider"} == validated.keys()
     for name in ("engine_version", "vault_writer", "fidelity_report", "post_validation"):
         assert plan[name] == validated[name], name
     assert ("sink" in plan) == ("sink" in validated)

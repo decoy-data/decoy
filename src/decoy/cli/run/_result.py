@@ -38,11 +38,11 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._error_members import with_undelivered
 from decoy.cli.run._outputs import (
+    count_warnings,
     output_ref,
     output_withheld,
     seed_warnings,
     set_aside_line,
-    set_aside_warnings,
     with_set_aside_counts,
 )
 from decoy.cli.run._result_file import Document, write_file
@@ -251,7 +251,7 @@ def _build(
 
     # A refusal before the run starts has read no config: it names none and holds no table.
     config = {} if early else _config(ctx)
-    failed = category is not None
+    failed = ctx.run_failed(category)
     facts = None if ctx._collector is None else ctx._collector.snapshot()
     execution = ctx._execution
     delivery = delivery_facts(ctx, config, vault_failed=vault_failed)
@@ -305,7 +305,7 @@ def _own_warnings(ctx: RunContext, *, restricted: bool) -> list[dict]:
     counts: dict[tuple, int] = {}
     raw, keyed = getattr(ctx, "raw_cfg", None), getattr(ctx, "resolver", None) is not None
     seeded = seed_warnings(raw, key_in_effect=keyed)
-    for warning in (*seeded, *ctx._cli_warnings, *set_aside_warnings(ctx)):
+    for warning in (*seeded, *ctx._cli_warnings, *count_warnings(ctx)):
         at = tuple(
             None if restricted else approve_name(warning.get(part)) for part in ("table", "column")
         )
