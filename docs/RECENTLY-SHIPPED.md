@@ -14,6 +14,10 @@ Status: record
 
 This log keeps the last 30 days. Older entries are behind the tag `docs-history-2026-12`, in [this file at the tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
+## 2026-12-31
+
+- Row TYPED-CHUNKED closed (2026-12-31). A CSV or Parquet job with columns declared as text, whole number or date runs in chunks, so the whole table no longer has to fit in memory. `decoy run --chunked` accepts these columns with `error_policy` `fail` or `null`, and a normal run uses chunks when the job and the target allow it. In a typed CSV job with four columns on a Mac, four times as many rows (4 million instead of 1 million) raised the peak from 528 MB to 723 MB. Decimal and currency columns are row DECIMAL-CHUNKED (0.1.1). `as text` keeps words such as `NA` as real values in a CSV column. Slices: engine #1211 (release 0.28.33), CLI #826.
+
 ## 2026-12-30
 
 - Row INIT-STARTERS closed (2026-12-30). `decoy init` picks a starter that fits the column: a key keeps its number of different values, also when a Parquet file stores it as a decimal, and a whole-number key still joins with the same key stored as text; where a decimal key and a text key cannot join, the note beside the column says why; every value of a sensitive column changes; and the review notes name each column whose type, length or uniqueness changes. Slices: engine #1205 (release 0.28.27), and the CLI change that pins that release.
