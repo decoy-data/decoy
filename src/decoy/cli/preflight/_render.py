@@ -42,9 +42,7 @@ def _emit_preflight_result(
             "config": config_str,
             "checks": acc.to_dicts(),
             "fail_count": sum(1 for c in acc.checks if c.status == "fail"),
-            "warn_count": sum(
-                1 for c in acc.checks if c.status == "warn" and not is_advice(c.name)
-            ),
+            "warn_count": acc.warn_count,
             "pass_count": sum(1 for c in acc.checks if c.status == "pass"),
         }
         # A structured top-level `capacity` block, in addition to its entry

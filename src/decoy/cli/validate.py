@@ -53,6 +53,7 @@ from decoy.cli.exit_codes import EXIT_OK, exit_code_for
 from decoy.cli.gate import (
     GateFinding,
     GateResult,
+    counted_warning,
     finding_message,
     gate_exit_code,
     is_advice,
@@ -216,9 +217,7 @@ def validation_body(
     """
     if any(f.severity == "error" for f in findings):
         status = "error"
-    elif fail_on_warning and any(
-        f.severity == "warning" and not is_advice(f.code) for f in findings
-    ):
+    elif fail_on_warning and any(map(counted_warning, findings)):
         status = "warn"
     else:
         status = "ok"
@@ -424,7 +423,7 @@ def _emit_gate(
     capacity/native_companion blocks, just the flat `messages` list.
     """
     has_error = any(f.severity == "error" for f in findings)
-    has_warning = any(f.severity == "warning" and not is_advice(f.code) for f in findings)
+    has_warning = any(map(counted_warning, findings))
 
     if state.mode is OutputMode.json:
         member: dict[str, Any] = {}

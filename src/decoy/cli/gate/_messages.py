@@ -64,3 +64,8 @@ def is_advice(code: str) -> bool:
     """Whether a warning under this code is advice only: listed, and counted by nothing that
     can refuse a job (exit code, status, summary, the `--quiet` line)."""
     return code == ADVICE_CODE
+
+
+def counted_warning(finding: Any) -> bool:
+    """Whether a gate finding is a warning that `--fail-on-warning` and the summary count."""
+    return finding.severity == "warning" and not is_advice(finding.code)

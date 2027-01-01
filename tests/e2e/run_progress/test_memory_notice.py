@@ -314,7 +314,7 @@ def test_validate_and_the_plan_ask_with_the_same_options(
     asked: list[dict[str, Any]] = []
     real = decoy_engine.explain_pipeline
 
-    def record(*args: object, **kwargs: Any) -> object:
+    def record(*args: object, **kwargs: object) -> object:
         asked.append(kwargs)
         return real(*args, **kwargs)
 
@@ -342,7 +342,7 @@ def test_a_run_that_fails_after_the_notice_still_records_it(
 
     real = decoy_engine.run_pipeline
 
-    def fail_late(*args: object, **kwargs: Any) -> None:
+    def fail_late(*args: object, **kwargs: object) -> None:
         real(*args, **kwargs)
         raise MemoryError
 

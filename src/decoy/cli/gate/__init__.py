@@ -57,6 +57,7 @@ __all__ = [
     "compile_warning_text",
     "composite_columns",
     "config_failure_text",
+    "counted_warning",
     "declared_columns_refused",
     "early_schema_findings",
     "finding_message",

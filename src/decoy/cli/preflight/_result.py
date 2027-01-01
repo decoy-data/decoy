@@ -122,7 +122,12 @@ class _PreflightAccumulator:
     @property
     def has_warnings(self) -> bool:
         """A warning that `--fail-on-warning` counts; the memory line is advice only."""
-        return any(c.status == "warn" and not is_advice(c.name) for c in self.checks)
+        return self.warn_count > 0
+
+    @property
+    def warn_count(self) -> int:
+        """The warnings that count: advice is listed and counted nowhere."""
+        return sum(1 for c in self.checks if c.status == "warn" and not is_advice(c.name))
 
     def to_dicts(self) -> list[dict[str, Any]]:
         return [c.to_dict() for c in self.checks]
