@@ -194,13 +194,6 @@ def safe_error_text(
 
     if out_of_memory:
         return typed(SafeText.const("the run ran out of memory."))
-    if capacity_code == "fk_input_exceeds_memory":
-        return typed(
-            SafeText.const(
-                "the input of these linked tables alone is larger than the memory of this "
-                "computer or container (fk_input_exceeds_memory)."
-            )
-        )
     if capacity_code is not None:
         # The engine's own message is dropped: it quotes sizes and host figures.
         return typed(

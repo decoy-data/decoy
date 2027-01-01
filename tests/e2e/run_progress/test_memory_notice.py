@@ -115,7 +115,7 @@ def test_validate_warns_with_the_same_sentence(tmp_path: Path, small: None) -> N
     assert result.stdout.count(SAID) == 1, result.stdout
 
 
-def test_the_refusal_of_an_input_over_the_limit_has_its_own_text(
+def test_an_input_over_the_limit_is_refused_as_capacity_with_its_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from decoy_engine import reasons
@@ -131,4 +131,4 @@ def test_the_refusal_of_an_input_over_the_limit_has_its_own_text(
     monkeypatch.setattr("decoy_engine.run_pipeline", refuse)
     result = _run(tmp_path, ["run"])
     assert result.exit_code == EXIT_CAPACITY, result.output
-    assert "linked tables alone is larger than the memory" in result.output
+    assert "input of this linked job alone is larger than the memory" in result.output
