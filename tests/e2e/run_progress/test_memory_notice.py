@@ -9,6 +9,7 @@ from __future__ import annotations
 import functools
 import importlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -394,7 +395,9 @@ def passes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         module, _, source = name.rpartition(".")
         real = getattr(importlib.import_module(module), source)._measure
 
-        def recorded(self: object, real: Any = real, source: str = source) -> object:
+        def recorded(
+            self: object, real: Callable[[object], object] = real, source: str = source
+        ) -> object:
             seen.append(source)
             return real(self)
 
