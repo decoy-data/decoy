@@ -1,7 +1,7 @@
 """How `decoy run` executes: the one `run_pipeline` call (plain, or `--chunked` as strict stream),
 and the source and target I/O."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -488,8 +488,8 @@ def execute(ctx: RunContext) -> None:
 
 
 def _keep_warnings(
-    ctx: RunContext, metrics: Mapping[str, object], warnings: Sequence[object]
-) -> Sequence[object]:
+    ctx: RunContext, metrics: Mapping[str, object], warnings: tuple[Any, ...]
+) -> tuple[Any, ...]:
     """The engine's `warnings`. A run that sent the memory notice also records it as a warning of
     the run, so `--json`, the run result and the run card carry it once."""
     memory = metrics.get("memory_notice")
