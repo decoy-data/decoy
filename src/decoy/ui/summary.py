@@ -410,13 +410,19 @@ def render_execution_route(state, execution_plan: dict | None) -> None:
         state.console.print("  Lane:", str(execution_plan["lane"]))
     if execution_plan.get("chunk_class"):
         state.console.print("  Chunk class:", str(execution_plan["chunk_class"]))
-    rejections = execution_plan.get("rejections") or {}
+    rejections = dict(execution_plan.get("rejections") or {})
+    # Not declined: the run settles it once it has read the columns the transforms name.
+    pending = rejections.pop("table_ops", None)
     if rejections:
         tbl = make_table("Lane declined", "Why")
         for lane, why in rejections.items():
             tbl.add_row(str(lane), str(why))
         state.console.print(tbl)
-    if execution_plan.get("probe_required"):
+    if pending:
+        state.console.print(
+            "  Provisional: a run reads the columns the transforms name first and may run in chunks."
+        )
+    elif execution_plan.get("probe_required"):
         state.console.print(
             "  Provisional: a run measures memory first and may pick another route."
         )

@@ -92,7 +92,7 @@ def _vault_cell(root: Path) -> tuple[Path, tuple[str, ...]]:
 
 
 def _post_scan_cell(root: Path) -> tuple[Path, tuple[str, ...]]:
-    return _fk_project(root, text_keys=True), ()
+    return _fk_project(root, text_keys=True), ("--check-output",)  # a linked job that stays held
 
 
 def _target_format_cell(root: Path) -> tuple[Path, tuple[str, ...]]:
@@ -135,7 +135,7 @@ def _overlap_vault_and_post_scan(root: Path) -> tuple[Path, tuple[str, ...]]:
 
 
 def _overlap_post_scan_and_format(root: Path) -> tuple[Path, tuple[str, ...]]:
-    return _fk(root, target="a.csv.zip"), ()
+    return _fk(root, target="a.csv.zip"), ("--check-output",)
 
 
 def _overlap_format_and_large_text(root: Path) -> tuple[Path, tuple[str, ...]]:

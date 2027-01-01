@@ -265,6 +265,13 @@ relationships:
 
 # The `run` step's pipeline: post-scan integrity on, so `run --json` carries its `post_scan`
 # block. `full_name` is hashed because a redacted name column is a regex `fail` that blocks.
+# The evidence the report commands read comes from a job the run holds (a declared column
+# type), so its manifest still holds a warning.
+_HELD = _PIPELINE.replace(
+    "{name: diagnosis, strategy: redact}",
+    "{name: diagnosis, strategy: redact, logical_type: string, "
+    "parse_format: {id: string/exact/v1}}",
+)
 _INTEGRITY = (
     _PIPELINE.replace(
         "{name: full_name, strategy: redact}", "{name: full_name, strategy: hash, namespace: names}"
@@ -339,6 +346,7 @@ def build_workspace(root: Path) -> None:
     (root / "bad.decoy").write_text(_BAD_DECOY, encoding="utf-8")
     (root / "fmt.decoy").write_text(_FMT_DECOY, encoding="utf-8")
     (root / "integrity.yaml").write_text(_INTEGRITY, encoding="utf-8")
+    (root / "held.yaml").write_text(_HELD, encoding="utf-8")
     (root / "tokenize.yaml").write_text(_TOKENIZE, encoding="utf-8")
     (root / "vaulted.yaml").write_text(_VAULTED, encoding="utf-8")
     (root / "subset.yaml").write_text(_SUBSET, encoding="utf-8")
@@ -531,7 +539,7 @@ def capture(root: Path) -> dict[str, Any]:
                     app,
                     [
                         "run",
-                        "pipeline.yaml",
+                        "held.yaml",
                         "--no-native",
                         "--mask-secret",
                         f"env:{SECRET_ENV}",

@@ -43,7 +43,7 @@ A masked column picks its value one of two ways. `decoy run` and `decoy validate
 | Draw | Meaning |
 |---|---|
 | by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
-| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.35; the label stays in the output for a draw that would. |
+| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.36; the label stays in the output for a draw that would. |
 
 A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
 
@@ -256,6 +256,14 @@ column also needs its `as date("<format>")`. `preserve_values` can be used toget
 ## Shaping the table first
 
 These run before masking, in the order written.
+
+A large table with `where` (filter), `name = expression` (derive), `drop`, `limit` or `dedupe on`
+named columns can be masked in chunks when the same table without them would be, and the output is the same. Decoy first reads
+the columns these lines name, whole, and holds what they keep. A filter that keeps no row runs as a
+whole table. `sort`, `dedupe` on all columns,
+`quarantine`, `--fidelity`, `--check-output`, `--vault` and the post-scan gate keep the whole table
+in memory, as does a pandas-written Parquet file with a stored index. `decoy run --explain-plan`
+says when a run settles this from the data.
 
 ```decoy
 decoy 1

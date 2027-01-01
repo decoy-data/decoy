@@ -30,10 +30,12 @@ from decoy.cli.run._outputs import (
 )
 from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
 from decoy.cli.run._result_file import store_record
+from decoy.cli.run._sink_policy import sink_unused_reason
 from decoy.ui import checks as check_results
 from decoy.ui import records
 from decoy.ui.card import render_card, render_table_lines
 from decoy.ui.output import OutputMode
+from decoy.ui.progress import memory_sentence
 from decoy.ui.summary import (
     draw_fact,
     draw_members,
@@ -392,6 +394,9 @@ def plan_fields(plan: PlanView) -> dict[str, Any]:
         "chunk_class_reason": plan.chunk_class_reason,
         "rejections": dict(plan.rejections),
         "probe_required": plan.probe_required,
+        "memory": None if (memory := getattr(plan, "memory", None)) is None else dict(memory),
+        "memory_notice_due": bool(getattr(plan, "memory_notice_due", False)),
+        "memory_notice_provisional": bool(getattr(plan, "memory_notice_provisional", False)),
     }
 
 
@@ -399,6 +404,10 @@ def finish_plan(ctx: RunContext, plan: PlanView) -> None:
     """End a `--explain-plan` run: print the plan and write nothing else."""
     document = _result.plan_document(ctx)
     fields = plan_fields(plan)
+    # A plan given no sink calls its memory answer provisional; for a run that passes none, that
+    # is settled, and only a pending measurement is open.
+    if sink_unused_reason(ctx) is not None:
+        fields["memory_notice_provisional"] = fields["probe_required"]
     if ctx.state.mode is OutputMode.json:
         payload = {
             "command": "run",
@@ -411,6 +420,11 @@ def finish_plan(ctx: RunContext, plan: PlanView) -> None:
         return
     if ctx.state.mode is not OutputMode.quiet:
         render_execution_route(ctx.state, fields)
+        if memory := fields["memory"]:
+            said = memory_sentence(memory, due=fields["memory_notice_due"])
+            if fields["memory_notice_provisional"]:
+                said = f"{said} This is provisional."
+            ctx.state.console.print(f"  {said}", markup=False, highlight=False, soft_wrap=True)
     _result.finish(ctx, document)
 
 

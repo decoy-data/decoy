@@ -21,7 +21,12 @@ runner = CliRunner()
 
 
 def redact(name: str, **more: object) -> dict[str, Any]:
-    return {"name": name, "strategy": "redact", "provider_config": {"redact_with": JOB_MARKER}, **more}
+    return {
+        "name": name,
+        "strategy": "redact",
+        "provider_config": {"redact_with": JOB_MARKER},
+        **more,
+    }
 
 
 def job(
