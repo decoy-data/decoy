@@ -45,6 +45,12 @@ def early_schema_findings(raw: object) -> list[GateFinding]:
     return []
 
 
+def refuse_unavailable_settings(raw: object, error: type[Exception]) -> None:
+    """The same refusal for a caller that raises, before it stages data or reads a source."""
+    for finding in quarantine_findings(raw)[:1]:
+        raise error(f"{finding.code}: {finding.text}")
+
+
 def quarantine_findings(raw: object) -> list[GateFinding]:
     """One error for each column that asks to set aside the rows whose value does not fit its
     declared type (`error_policy: quarantine`). The CLI has no store for those rows yet. The

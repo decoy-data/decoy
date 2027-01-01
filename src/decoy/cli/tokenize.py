@@ -221,9 +221,7 @@ def tokenize(
     if mask_secret is not None:
         config_dict.setdefault("global_settings", {})["mask_secret_ref"] = mask_secret
 
-    # Fail closed before any work when the config declares no tokenize column:
-    # the vault would be pointless and this is almost always operator error
-    # (wrong config, or `strategy: tokenize` misspelled).
+    # No tokenize column: the vault would be pointless, almost always a wrong config.
     tok_cols: list[tuple[str, str, str]] = []  # (table, column, namespace)
     for table in config_dict.get("tables") or []:
         if not isinstance(table, dict) or not table.get("name"):
@@ -234,9 +232,7 @@ def tokenize(
         _emit_error(vault_text.tokenize_no_column(), hint=vault_text.tokenize_no_column_hint())
         raise typer.Exit(code=EXIT_INPUT)
 
-    # Every tokenize column needs an explicit namespace -- the token is keyed on
-    # it and detokenize reverses by it. Report it here (before opening the
-    # vault) with the same reason the engine would raise.
+    # The token is keyed on the namespace: refuse a missing one before opening the vault.
     missing_ns = [(t, c) for (t, c, ns) in tok_cols if not ns]
     if missing_ns:
         _emit_error(vault_text.tokenize_missing_namespace(missing_ns))
@@ -258,9 +254,7 @@ def tokenize(
             vault_text.tokenize_requires_secret(), hint=vault_text.tokenize_requires_secret_hint()
         )
         raise typer.Exit(code=EXIT_INPUT)
-    # Binds MaskSecretError for the run_pipeline failure handler below, which maps a well-shaped
-    # but unresolvable secret (missing env var, unreadable/short file) to a clean coded usage
-    # error instead of the catch-all.
+    # For the handler below: an unresolvable secret is a coded usage error.
     from decoy_engine.keyprovider import MaskSecretError
 
     # The gate's layout check, before any folder or source: the same one `run` makes. The vault
@@ -308,9 +302,7 @@ def tokenize(
             )
             sources = _load_sources_from_config(config_dict, config_path.parent)
             instance_locale = (config_dict.get("global_settings") or {}).get("default_locale")
-            # The CLI admits the secret (an owner-only `file:` is checked on its open
-            # descriptor) and hands the engine the provider, so the engine never reads the
-            # ref itself.
+            # The CLI admits the secret and hands the engine the provider: the engine never reads it.
             with _mask_secret.admitted_key_provider(config_dict) as key_provider:
                 try:
                     token_vault = LocalTokenVault(vault, create=True)

@@ -116,15 +116,6 @@ def _warn(warning: str | Warning) -> None:
     warnings.warn(warning, stacklevel=1)
 
 
-def _refuse_unavailable_settings(raw: Any) -> None:
-    """The one column-policy admission of the CLI's commands, before `data` is staged or a source
-    is read."""
-    from decoy.cli.gate import quarantine_findings
-
-    for finding in quarantine_findings(raw)[:1]:
-        raise ConfigValidationError(f"{finding.code}: {finding.text}")
-
-
 def _mask_pre_scan(config_dict: dict, base_dir: Path) -> None:
     """The run-start pre-scan of `mask`, the same core `decoy run` calls (`check_pre_scan`).
 
@@ -561,10 +552,12 @@ def mask(
     from decoy_engine import __version__ as engine_version
     from decoy_engine.config import PipelineConfigError
 
+    from decoy.cli.gate import refuse_unavailable_settings
+
     raw = _load_config_dict(config)
     refuse_api_identities(raw, data, out, error=ConfigValidationError)
     _validate_mask_secret_ref_shape(raw)
-    _refuse_unavailable_settings(raw)
+    refuse_unavailable_settings(raw, ConfigValidationError)
 
     tmp_paths: list[Path] = []
     sink: DeliverySink | None = None
@@ -575,21 +568,11 @@ def mask(
         )
         _native_gate.require_companion(intent=native_intent, opt_out="native=False")
 
-        # `data` must be staged into `sources` BEFORE PipelineConfig
-        # validation: run_pipeline unconditionally profiles from the
-        # config's declared `sources:` paths (see `_stage_source_entry`),
-        # so a DataFrame/Table `data` value needs a real temp file before
-        # validation ever runs, not just an in-memory override.
+        # `data` is staged before validation: the engine profiles from the declared source paths.
         _stage_data_sources(raw, data, tmp_paths)
 
-        # `out` must be merged into `targets` BEFORE PipelineConfig
-        # validation: the schema requires >=1 target (every pipeline
-        # declares an explicit output, mirroring how sources are explicit
-        # -- see decoy_engine.config._pipeline's
-        # `targets: Field(min_length=1)`), so a config with no `targets:`
-        # of its own is only valid once `out=` fills it in. Applying the
-        # merge post-validation would be too late: a target-less raw
-        # config never reaches model_dump().
+        # `out` goes into `targets` before validation: the schema requires a target, so a config
+        # without one is valid only once `out=` fills it in.
         _apply_out_override(raw, out)
         if not raw.get("targets"):
             raise ConfigValidationError(

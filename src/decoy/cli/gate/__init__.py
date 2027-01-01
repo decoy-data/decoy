@@ -7,7 +7,11 @@ from decoy.cli.gate._config_rules import (
     shown_notice_names,
     unknown_strategy_findings,
 )
-from decoy.cli.gate._early_schema import early_schema_findings, quarantine_findings
+from decoy.cli.gate._early_schema import (
+    early_schema_findings,
+    quarantine_findings,
+    refuse_unavailable_settings,
+)
 from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
@@ -72,6 +76,7 @@ __all__ = [
     "parse_pipeline_yaml",
     "problem_text",
     "quarantine_findings",
+    "refuse_unavailable_settings",
     "registered_strategies",
     "run_config_gate",
     "run_config_only_checks",
