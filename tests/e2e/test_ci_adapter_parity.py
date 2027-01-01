@@ -173,3 +173,24 @@ def test_a_fifo_named_by_an_untrusted_evidence_manifest_cannot_hang_the_check(
     write(repo, MANIFEST_NAME, ci_manifest(validation=False, extra_checks=evidence))
     proc = ci_check(repo, "--format", "json")  # would block forever if the FIFO were opened
     assert proc.returncode == EXIT_FINDINGS
+
+
+def test_a_withheld_number_warning_keeps_its_rule_id_in_ci(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path / "repo")
+    rows = "".join(f"{100000000 + i * 7919}\n" for i in range(200))
+    write(repo, "num.csv", "ssn\n" + rows)
+    fit = run_decoy(["fit", "--has-header", "num.csv", "--output", "num.json"], repo)
+    assert fit.returncode == 0, fit.stderr[-2000:]
+    (repo / "out").mkdir()
+    write(
+        repo,
+        "pipeline.yaml",
+        "version: 2\nglobal_settings: {seed: 1}\ntables:\n  - name: g\n    row_count: 20\n"
+        "    generate_columns:\n      - {name: ssn, type: statistical, snapshot_file: num.json}\n"
+        "targets:\n  g: {type: file, format: csv, path: out/g.csv}\n",
+    )
+    write(repo, MANIFEST_NAME, ci_manifest())
+    report = parse_stdout(ci_check(repo, "--format", "json"))
+    got = {f["rule_id"].removeprefix("validate.") for f in report["findings"]}
+    assert got == _direct_codes(repo, "pipeline.yaml")
+    assert "statistical_numeric_range_only" in got
