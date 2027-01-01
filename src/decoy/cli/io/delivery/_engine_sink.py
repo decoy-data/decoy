@@ -40,6 +40,10 @@ class TargetSink:
     # `write_chunked_output` pulls one chunk at a time and never concatenates, so the engine's
     # marker for a sink that keeps its memory bounded is true here.
     bounded_write_batches = True
+    # Set per run. True asks the engine to check the keys it writes here before the run may
+    # publish; the engine then refuses a run it cannot check. A `--chunked` run leaves it False:
+    # it streams linked tables unchecked and says so.
+    gate_checks_written_keys = False
 
     def __init__(
         self,
@@ -50,7 +54,9 @@ class TargetSink:
         on_scratch_retained: Callable[[], None] | None = None,
         *,
         chunked: bool = False,
+        check_keys: bool = False,
     ) -> None:
+        self.gate_checks_written_keys = check_keys
         targets = config_dict.get("targets")
         self._targets: dict = targets if isinstance(targets, dict) else {}
         sources = config_dict.get("sources")
@@ -71,13 +77,14 @@ class TargetSink:
         self.open_spill_scratch: Callable[[], ScratchArena] = functools.cache(self._open_scratch)
 
     @classmethod
-    def for_planning(cls) -> TargetSink:
+    def for_planning(cls, *, check_keys: bool = False) -> TargetSink:
         """The stand-in `--explain-plan` hands the planner, which reads only the sink's kind.
 
         It needs no delivery, layout, ledger or scratch. Every write and `commit` refuses with a
         fixed text before it looks at its arguments; `abort` does nothing."""
         sink = cls.__new__(cls)
         sink._state = "planning"
+        sink.gate_checks_written_keys = check_keys
         return sink
 
     def _open_scratch(self) -> ScratchArena:

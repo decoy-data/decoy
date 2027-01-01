@@ -81,6 +81,10 @@ Examples:
     Stream a large source through the engine instead of loading it whole.
     (See: decoy explain chunked.)
 
+  decoy run pipeline.yaml
+    A large table with filter, derive, drop_column, limit or dedupe on columns can run in chunks,
+    with the same output. A filter that keeps no row runs as a whole table.
+
   decoy run pipeline.yaml --vault vault.bin
     Write an encrypted token vault for columns marked `vault: true`, so
     they can be recovered later with `decoy unmask`. (See: decoy explain vault.)
@@ -372,7 +376,8 @@ def run(
             "outputs are published. This is the route decision, NOT the per-column "
             "masking rationale -- for that, use `decoy validate compile --explain`. "
             "Refused with --evidence-out, --integrity-out, --notify, --vault, --result, "
-            "--sample and --all."
+            "--sample and --all. With --json, execution_plan also holds memory (need_bytes, "
+            "limit_bytes, limit_is_container), memory_notice_due and memory_notice_provisional."
         ),
     ),
     fidelity: bool = typer.Option(

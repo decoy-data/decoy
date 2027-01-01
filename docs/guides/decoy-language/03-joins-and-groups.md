@@ -53,6 +53,10 @@ policy below that allows them.
 The parent key needs a namespace (`in customer_identity`). A key of several columns is written
 with brackets on the parent side, and can name its own namespace with `in`.
 
+Most masking runs with linked tables write each table as they go and check the keys before
+anything is published; a column that is empty in every row is then text (`string`) in a Parquet
+output, and a disk that fills fails the run with nothing published.
+
 `decoy init` reads each file it is given. When a key has one name in one file and another name in
 the next, give both columns the same namespace. Values join only when they also have the same
 stored type.

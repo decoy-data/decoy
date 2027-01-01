@@ -13,7 +13,8 @@
     "chunked strategy_not_chunk_safe: Strategy not chunk safe.; source holds 4 rows, below the auto-chunk threshold (100000); full-frame is cheaper than streaming at this size",
     "sequential_relationship no FK relationship edges; relationship routes do not apply.",
     "out_of_core_relationship no FK relationship edges; relationship routes do not apply.",
-    "Note: this is the execution ROUTE decision, not the per-column masking rationale. For that, run decoy validate compile --explain before the run."
+    "Note: this is the execution ROUTE decision, not the per-column masking rationale. For that, run decoy validate compile --explain before the run.",
+    "Memory: this job may need about 0.2 GB and this computer has <ram> GB."
   ],
   "tree": {}
 }
