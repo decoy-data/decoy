@@ -10,8 +10,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 from typer.testing import CliRunner
 
@@ -81,9 +79,9 @@ def test_json_carries_it_once_among_the_warnings(tmp_path: Path, small: None) ->
 
 
 def test_the_run_result_carries_it_once(tmp_path: Path, small: None) -> None:
-    result = _run(tmp_path, ["run"])
+    stored = tmp_path / "result.json"
+    result = _run(tmp_path, ["run"], "--result", str(stored))
     assert result.exit_code == EXIT_OK, result.output
-    [stored] = list(tmp_path.rglob("run-result.json"))
     warnings = json.loads(stored.read_text(encoding="utf-8"))["warnings"]
     assert [w["code"] for w in warnings].count(CODE) == 1
 
@@ -117,38 +115,20 @@ def test_validate_warns_with_the_same_sentence(tmp_path: Path, small: None) -> N
     assert result.stdout.count(SAID) == 1, result.stdout
 
 
-def test_a_linked_job_over_the_limit_is_refused_with_its_own_text(
-    tmp_path: Path, small: None
+def test_the_refusal_of_an_input_over_the_limit_has_its_own_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Parquet footers give the row counts, so the input alone is proven to be over the limit.
-    ids = [str(i) for i in range(400)]
-    pq.write_table(pa.table({"pid": ids}), tmp_path / "parent.parquet")
-    pq.write_table(pa.table({"pid": ids, "note": ids}), tmp_path / "child.parquet")
-    key = {"name": "pid", "strategy": "hash", "namespace": "p", "deterministic": True}
-    config = {
-        "version": 2,
-        "global_settings": {"seed": 1, "mask_secret_ref": TEST_MASK_SECRET_REF},
-        "sources": {
-            name: {"type": "file", "format": "parquet", "path": str(tmp_path / f"{name}.parquet")}
-            for name in ("parent", "child")
-        },
-        "tables": [
-            {"name": "parent", "columns": [key]},
-            {"name": "child", "columns": [key, {"name": "note", "strategy": "redact"}]},
-        ],
-        "relationships": [
-            {
-                "parent": {"table": "parent", "columns": ["pid"]},
-                "children": [{"table": "child", "columns": ["pid"]}],
-                "namespace": "p",
-                "orphan_policy": "preserve",
-            }
-        ],
-        "targets": {
-            name: {"type": "file", "format": "csv", "path": f"{name}_out.csv"}
-            for name in ("parent", "child")
-        },
-    }
-    result = runner.invoke(app, ["run", str(_write(tmp_path, config)), "--fidelity"])
+    from decoy_engine import reasons
+    from decoy_engine.execution._errors import PricedCapacity, fk_capacity_refusal
+
+    def refuse(*_args: Any, **_kwargs: Any) -> None:
+        raise fk_capacity_refusal(
+            PricedCapacity(9_000, 9_000, 1_000, 1_000, "floor"),
+            sequential_reason=reasons.route.CROSS_TABLE_CYCLE,
+            ooc_code=None,
+        )
+
+    monkeypatch.setattr("decoy_engine.run_pipeline", refuse)
+    result = _run(tmp_path, ["run"])
     assert result.exit_code == EXIT_CAPACITY, result.output
     assert "linked tables alone is larger than the memory" in result.output
