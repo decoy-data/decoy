@@ -56,8 +56,11 @@ def test_a_second_signal_does_not_cut_the_clean_up_short(project, cli, second) -
     assert not running.left_running()
 
 
-def test_two_more_ctrl_c_end_the_program_at_once(project, cli) -> None:
-    running = _held_in_clean_up(project, cli, signal.SIGINT)
+@pytest.mark.parametrize(
+    ("first", "code"), [(signal.SIGTERM, 143), (signal.SIGHUP, 129), (signal.SIGINT, 130)]
+)
+def test_two_more_ctrl_c_end_the_program_at_once(project, cli, first, code) -> None:
+    running = _held_in_clean_up(project, cli, first)
 
     running.signal(signal.SIGINT)
     running.signal(signal.SIGTERM)  # absorbed: only Ctrl-C can force the end
@@ -65,7 +68,7 @@ def test_two_more_ctrl_c_end_the_program_at_once(project, cli) -> None:
         running.proc.wait(timeout=1)
     running.signal(signal.SIGINT)
 
-    assert running.wait() == 130  # without the release: the clean-up is not waited for
+    assert running.wait() == code  # without the release: the clean-up is not waited for
 
 
 @pytest.mark.parametrize("group", [False, True], ids=["parent-only", "process-group"])
