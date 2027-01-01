@@ -314,6 +314,50 @@ def test_a_kept_column_with_a_contract_that_as_cannot_say_keeps_its_options() ->
     assert _model(compile_text(text).config) == _model(config)
 
 
+_STRING = {"id": "string/exact/v1"}
+
+
+def _declared_text(name: str, strategy: str, **extra: object) -> dict[str, Any]:
+    return {
+        "name": name,
+        "strategy": strategy,
+        "logical_type": "string",
+        "parse_format": dict(_STRING),
+        **extra,
+    }
+
+
+def test_a_string_column_is_written_as_text_and_round_trips() -> None:
+    config = _config(
+        [
+            _declared_text("units", "passthrough"),
+            _declared_text("plan", "redact", error_policy="fail"),
+        ]
+    )
+    text = convert_config(config)
+    assert "units as text : passthrough" in _squashed(text)
+    assert "plan as text : redact" in _squashed(text)
+    assert format_text(text) == text
+    config["tables"][0]["columns"][1].pop("error_policy")  # what the engine adds by itself
+    assert _model(compile_text(text).config) == _model(config)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"sentinel_to_null": {"id": "sentinel/exact/v1", "values": ["NA"]}},
+        {"error_policy": "null"},
+        {"output_format": {"id": "string/exact/v1"}},
+    ],
+    ids=["sentinels", "policy", "output"],
+)
+def test_a_string_contract_that_as_cannot_say_keeps_its_options(extra: dict[str, Any]) -> None:
+    config = _config([_declared_text("units", "passthrough", **extra)])
+    text = convert_config(config)
+    assert " as " not in text
+    assert _model(compile_text(text).config) == _model(config)
+
+
 def sorted_items(column: dict[str, Any]) -> dict[str, Any]:
     """The column with keys in one order, so the comparison is on values and their types."""
     return {key: column[key] for key in sorted(column)}

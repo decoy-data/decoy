@@ -43,7 +43,7 @@ A masked column picks its value one of two ways. `decoy run` and `decoy validate
 | Draw | Meaning |
 |---|---|
 | by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
-| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.32; the label stays in the output for a draw that would. |
+| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.33; the label stays in the output for a draw that would. |
 
 A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
 
@@ -69,13 +69,15 @@ nothing.
 ## Saying what a column holds
 
 A text column (every CSV column) has no type, so a strategy that reads dates or numbers needs to
-be told how to read it. Write that after the column names with `as`:
+be told how to read it. A column with no type also reads words such as `NA`, `null` and `None` as
+empty. Write what the column holds after the names with `as`:
 
 ```decoy-mask
 dob, admitted as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates
 age as integer                    : top_code(upper: 89)
 income as decimal(precision: 12, scale: 2) : bucketize(width: 10000)
 visits as integer                 : passthrough
+units as text                     : passthrough
 ```
 
 | Written | Means | Compiles to |
@@ -83,8 +85,16 @@ visits as integer                 : passthrough
 | `as date("<format>")` | Dates written as text in this format, for `date_shift` and `bucket_perturb` | `date_format` |
 | `as integer` | Whole numbers written as text, for `top_code`, `bucketize` and `passthrough` | `logical_type: integer` with its `parse_format` |
 | `as decimal(precision: p, scale: s)` | Decimal numbers written as text, for `bucketize` and `passthrough` | `logical_type: decimal` with its `parse_format` |
+| `as text` | Text in which `NA`, `null`, `None` and the like are real values | `logical_type: string` with its `parse_format` |
 
-The engine decides which strategy reads which shape. `as` on `hash` is `lang.shape_not_read`,
+Use `as text` when such a word is data, for example `NA` as a country code (Namibia) or `None` as a
+unit. The word is then kept by `passthrough` and masked by a rule such as `redact`, and an empty
+field stays empty. A strategy that reads a date or a number takes no `as text`.
+
+`as text` and `as integer` columns also run with `--chunked`; `as decimal(...)` columns do not
+([details](06-from-yaml.md#typed-columns-with---chunked)).
+
+The engine decides which strategy reads which shape. `as integer` on `hash` is `lang.shape_not_read`,
 `as integer` on `date_shift` is `lang.shape_wrong_family`, and writing `date_format: ...` next to
 `as date(...)` is `lang.option_repeated`. A column from a typed source such as Parquet needs no
 `as`. A `let` takes no `as`, so one `let` serves a CSV table and a Parquet table: write the shape
@@ -279,9 +289,9 @@ value such as `NA`, `n/a`, `null` or `NULL`. To read such a word as an empty cel
 strategy, as in `age as integer : passthrough(sentinel_to_null: {id: "sentinel/exact/v1", values:
 ["NA"]})` (see [Words for no value](06-from-yaml.md#words-for-no-value)).
 
-In a column with a declared type, such as `as integer` or `as decimal(...)`, only an empty field is
-empty. In a column with no declared type, words such as `NA` are still read as empty cells. An
-`as date("...")` clause sets the date format and declares no type.
+In a column with a declared type, such as `as text`, `as integer` or `as decimal(...)`, only an
+empty field is empty. In a column with no declared type, words such as `NA` are still read as empty
+cells. An `as date("...")` clause sets the date format and declares no type.
 
 `name = expression` adds a column. It takes an expression only; to fill a column with generated
 values, use a `generate` block ([page 4](04-generating.md)).

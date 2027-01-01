@@ -50,7 +50,7 @@ def test_expected_hint_keeps_the_old_wording() -> None:
 
 def test_the_shape_hint_matches_the_spellings_in_the_table() -> None:
     for strategy in ("hash", "date_shift", "fake_name"):
-        names = [n for n in SHAPES if admits(n, strategy)]
+        names = [n for n in SHAPES if n != "text" and admits(n, strategy)]  # text is never a fix
         spelled = " or ".join(f"`{SHAPES[n].spelling}`" for n in names)
         want = f"write {spelled}" if names else "remove `as`"
         assert str(_hint_for(strategy)) == want

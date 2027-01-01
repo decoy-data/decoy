@@ -86,6 +86,8 @@ def _shape_spelling(name: str) -> SafeText:
         return _text(SafeText.const("`as integer`"))
     if name == "decimal":
         return _text(SafeText.const("`as decimal(precision: p, scale: s)`"))
+    if name == "text":
+        return _text(SafeText.const("`as text`"))
     raise KeyError(name)
 
 
