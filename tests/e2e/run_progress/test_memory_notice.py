@@ -7,6 +7,7 @@ tests give the engine a very small limit, so an ordinary shuffle job is such a j
 from __future__ import annotations
 
 import functools
+import importlib
 import json
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ import pytest
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_RUNTIME
 from tests.e2e.run_progress.test_run_progress_events import _csv, _write, csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF, mask_secret  # noqa: F401
 
@@ -206,3 +207,148 @@ def test_the_same_job_gets_one_where_the_run_cannot_stream(
     explained = runner.invoke(app, ["run", config, "--explain-plan", "--json"])
     plan = json.loads(explained.stdout)["execution_plan"]
     assert (plan["memory_notice_due"], plan["memory_notice_provisional"]) == (True, False), plan
+
+
+# -- advice changes nothing of validate ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", [["validate"], ["validate", "preflight"]])
+def test_the_advice_does_not_make_the_status_a_warning(
+    tmp_path: Path, small: None, command: list[str]
+) -> None:
+    result = _run(tmp_path, command, "--fail-on-warning", "--json")
+    document = json.loads(result.stdout)
+    assert (result.exit_code, document["status"]) == (EXIT_OK, "ok"), result.output
+    assert document.get("warn_count", 0) == 0
+
+
+@pytest.mark.parametrize("command", [["validate"], ["validate", "preflight"]])
+def test_the_advice_is_no_refusal_under_quiet(
+    tmp_path: Path, small: None, command: list[str]
+) -> None:
+    result = _run(tmp_path, command, "--fail-on-warning", "--quiet")
+    assert (result.exit_code, result.stderr) == (EXIT_OK, ""), result.output
+
+
+def test_the_advice_is_no_counted_warning_in_the_summary(tmp_path: Path, small: None) -> None:
+    result = _run(tmp_path, ["validate", "preflight"], "--fail-on-warning")
+    assert result.exit_code == EXIT_OK, result.output
+    assert "--fail-on-warning is set" not in result.output
+
+
+# -- validate reads no source whole and writes no row ----------------------------------------------
+
+
+@pytest.fixture
+def reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record every whole read of a source and every staged write of rows."""
+    seen: list[str] = []
+
+    def spy(name: str) -> None:
+        module, _, attribute = name.rpartition(".")
+        real = getattr(importlib.import_module(module), attribute)
+
+        def recorded(*args: object, **kwargs: object) -> object:
+            seen.append(attribute)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(name, recorded)
+
+    spy("decoy_engine.execution.pipeline._lazy_input.materialize_source")
+    spy("decoy_engine.execution._pipeline_sources.materialize_source")
+    spy("decoy_engine.execution.pipeline._subset_stage.stage_typed_sources")
+    return seen
+
+
+_CAST = {
+    "logical_type": "integer",
+    "parse_format": {"id": "integer/ascii/v1"},
+    "output_format": {"id": "integer/ascii/v1"},
+}
+
+
+def _needs_the_table(kind: str, tmp_path: Path) -> str:
+    column: dict[str, Any] = {"name": "pid", "strategy": "passthrough"}
+    extra: dict[str, object] = {}
+    if kind == "resident-cast":
+        column |= _CAST
+    else:
+        extra["subset"] = {"seed_table": "people", "fraction": 0.5, "seed": 1}
+    pq.write_table(pa.table({"pid": [str(i) for i in range(400)]}), tmp_path / "people.parquet")
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 1},
+        "sources": {
+            "people": {
+                "type": "file",
+                "format": "parquet",
+                "path": str(tmp_path / "people.parquet"),
+            }
+        },
+        "tables": [{"name": "people", "columns": [column]}],
+        "targets": {"people": {"type": "file", "format": "parquet", "path": "people_out.parquet"}},
+        **extra,
+    }
+    return str(_write(tmp_path, config))
+
+
+@pytest.mark.parametrize("kind", ["resident-cast", "subset"])
+@pytest.mark.parametrize("command", [["validate"], ["validate", "preflight"]])
+def test_validate_says_nothing_where_it_would_have_to_read_the_table(
+    tmp_path: Path, small: None, reads: list[str], kind: str, command: list[str]
+) -> None:
+    result = runner.invoke(app, [*command, _needs_the_table(kind, tmp_path), "--json"])
+    assert result.exit_code == EXIT_OK, result.output
+    assert reads == []
+    assert SAID not in result.stdout
+
+
+# -- validate asks with the run's own options ------------------------------------------------------
+
+
+def test_validate_and_the_plan_ask_with_the_same_options(
+    tmp_path: Path, small: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import decoy_engine
+
+    asked: list[dict[str, Any]] = []
+    real = decoy_engine.explain_pipeline
+
+    def record(*args: object, **kwargs: Any) -> object:
+        asked.append(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("decoy_engine.explain_pipeline", record)
+    monkeypatch.setenv("DECOY_MAX_MEMORY", "3GiB")
+    config = _hashed(tmp_path)
+    assert runner.invoke(app, ["run", config, "--explain-plan"]).exit_code == EXIT_OK
+    assert runner.invoke(app, ["validate", config]).exit_code == EXIT_OK
+    plan, validated = asked
+    assert plan["out_of_core_budget_bytes"] == validated["out_of_core_budget_bytes"] == 3 * 2**30
+    assert plan.keys() == validated.keys()
+    for name in ("engine_version", "vault_writer", "fidelity_report", "post_validation"):
+        assert plan[name] == validated[name], name
+    assert ("sink" in plan) == ("sink" in validated)
+
+
+# -- the notice is recorded when it arrives --------------------------------------------------------
+
+
+@pytest.mark.parametrize("flags", [[], ["--quiet"]], ids=["default", "quiet"])
+def test_a_run_that_fails_after_the_notice_still_records_it(
+    tmp_path: Path, small: None, monkeypatch: pytest.MonkeyPatch, flags: list[str]
+) -> None:
+    import decoy_engine
+
+    real = decoy_engine.run_pipeline
+
+    def fail_late(*args: object, **kwargs: Any) -> None:
+        real(*args, **kwargs)
+        raise MemoryError
+
+    monkeypatch.setattr("decoy_engine.run_pipeline", fail_late)
+    stored = tmp_path / "result.json"
+    result = _run(tmp_path, ["run"], "--result", str(stored), *flags)
+    assert result.exit_code == EXIT_CAPACITY, result.output
+    warnings = json.loads(stored.read_text(encoding="utf-8"))["warnings"]
+    assert [w["code"] for w in warnings].count(CODE) == 1
