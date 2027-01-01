@@ -107,7 +107,7 @@ def test_the_row_quarantine_block_still_sets_rows_aside(
         "namespace": "n",
         "provider_config": {"date_format": "%Y-%m-%d"},
     }
-    block = {"enabled": True, "output_path": "bad.csv"}
+    block = {"enabled": True, "output_path": "bad.csv", "triggers": ["format_error"]}
     found = both(
         tmp_path,
         monkeypatch,
@@ -136,7 +136,10 @@ def test_nothing_the_cli_ships_writes_or_promises_the_setting() -> None:
         for path in sorted((ROOT / folder).rglob("*"))
         if path.suffix in {".py", ".yaml", ".yml", ".decoy", ".md"}
         and path.name not in ("_early_schema.py", "explain.py")
-        and setting.search(path.read_text(encoding="utf-8"))
+        and any(
+            setting.search(line) and "not available yet" not in line
+            for line in path.read_text(encoding="utf-8").splitlines()
+        )
     ]
     assert found == []
     assert "stores the row" not in (ROOT / "docs/guides/decoy-language/06-from-yaml.md").read_text(

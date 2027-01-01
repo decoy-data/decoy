@@ -103,13 +103,13 @@ def _find_topic(topic: str) -> _Topic | None:
     if topic == DELIVERY_POINTER_MOVED:
         return _TOPICS["overlapping-runs"]
     if topic == PROTECTED_QUARANTINE_UNAVAILABLE:
-        return _no_row_store_topic()
+        return _no_row_store_topic(topic)
     return _code_topic(topic)
 
 
-def _no_row_store_topic() -> _Topic:
+def _no_row_store_topic(code: str) -> _Topic:
     return _Topic(
-        name="protected_quarantine_unavailable",
+        name=code,
         summary="Rows whose value does not fit a declared type cannot be set aside yet.",
         body=(
             "A column with a `logical_type` says what to do with a value that does not fit it:\n\n"

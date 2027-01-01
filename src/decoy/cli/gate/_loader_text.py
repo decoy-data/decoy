@@ -11,20 +11,23 @@ from __future__ import annotations
 import re
 from difflib import get_close_matches
 from functools import lru_cache
-from typing import Any, cast
-
-from decoy_engine import reasons
-from decoy_engine.safe_output import SafeText
+from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import is_plain
 from decoy._safe_slots import count_slot, name_refused, name_slot, token_slot
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 _PART = re.compile(r"\[(\d+)\]|([^.\[\]]+)")
 _KINDS = ("array", "object", "string", "integer", "number", "boolean")
 
 
-def loader_text(code: str, location: str, config: object) -> SafeText | None:
+def loader_text(code: str, location: str, config: object) -> "SafeText | None":
     """The message for a schema refusal, or None when the catalog summary is all there is."""
+    from decoy_engine import reasons
+    from decoy_engine.safe_output import SafeText
+
     parts: list[str | int] = [
         int(index) if index else word for index, word in _PART.findall(location)
     ]
@@ -47,7 +50,9 @@ def loader_text(code: str, location: str, config: object) -> SafeText | None:
     return None
 
 
-def _unknown_key(parts: list[str | int], config: object) -> SafeText | None:
+def _unknown_key(parts: list[str | int], config: object) -> "SafeText | None":
+    from decoy_engine.safe_output import SafeText
+
     allowed = _keys_at(parts[:-1])
     if not allowed:
         return None
@@ -75,7 +80,9 @@ def _unknown_key(parts: list[str | int], config: object) -> SafeText | None:
     )
 
 
-def _wrong_kind(parts: list[str | int], config: object) -> SafeText | None:
+def _wrong_kind(parts: list[str | int], config: object) -> "SafeText | None":
+    from decoy_engine.safe_output import SafeText
+
     entry = isinstance(parts[-1], int)
     named = parts[:-1] if entry else parts
     if not named or not isinstance(named[-1], str):
@@ -103,6 +110,8 @@ def _wrong_kind(parts: list[str | int], config: object) -> SafeText | None:
 
 def _kind_text(kind: str) -> object:
     """The words for a schema type; the caller passes a key of `_KINDS`."""
+    from decoy_engine.safe_output import SafeText
+
     if kind == "array":
         return SafeText.const("a list")
     if kind == "object":
@@ -116,7 +125,9 @@ def _kind_text(kind: str) -> object:
     return SafeText.const("true or false")
 
 
-def _declared_type(parts: list[str | int], config: object) -> SafeText | None:
+def _declared_type(parts: list[str | int], config: object) -> "SafeText | None":
+    from decoy_engine.safe_output import SafeText
+
     ends = [i for i, part in enumerate(parts[:-1]) if part == "columns"]
     if not ends:
         return None
@@ -160,13 +171,15 @@ def _value_at(config: object, parts: list[str | int]) -> object:
     return node
 
 
-def _typed(text: object) -> SafeText:
+def _typed(text: object) -> "SafeText":
     return cast("SafeText", text)
 
 
-def column_place(parts: list[str | int], config: object) -> SafeText:
+def column_place(parts: list[str | int], config: object) -> "SafeText":
     """ " in table 't', column 'email'", " in relationship 1" or " at the top level", with the
     leading space. Empty for any other place: the finding's own location says it."""
+    from decoy_engine.safe_output import SafeText
+
     if not parts:
         return _typed(SafeText.const(" at the top level"))
     index = parts[1] if len(parts) > 1 else None
@@ -193,7 +206,9 @@ def _declared_name(parts: list[str | int], config: object) -> str | None:
     return None
 
 
-def _table(parts: list[str | int], config: object) -> SafeText:
+def _table(parts: list[str | int], config: object) -> "SafeText":
+    from decoy_engine.safe_output import SafeText
+
     name = _declared_name(parts, config)
     if name is None:
         counts = {"n": count_slot(cast("int", parts[-1]) + 1)}
@@ -201,7 +216,9 @@ def _table(parts: list[str | int], config: object) -> SafeText:
     return _typed(SafeText.literal_template(" in table '{n}'", names={"n": name_slot(name)}))
 
 
-def _column(parts: list[str | int], config: object) -> SafeText:
+def _column(parts: list[str | int], config: object) -> "SafeText":
+    from decoy_engine.safe_output import SafeText
+
     name = _declared_name(parts, config)
     if name is None:
         counts = {"n": count_slot(cast("int", parts[-1]) + 1)}

@@ -6,7 +6,6 @@ name: a file without a header row has data there.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -16,9 +15,6 @@ from decoy.cli.gate._source_refusal import source_file_refusal
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
-
-# The two figures of the engine's own detail for an undeclared column. Only the digits are taken.
-_POSITION = re.compile(r" column (\d+) of (\d+) \(\d+ undeclared\)")
 
 
 def source_line(
@@ -41,7 +37,7 @@ def source_file_text(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "Sa
         return None
     names = {"table": name_slot(table)}
     if code == str(reasons.config.SOURCE_FILE_UNDECLARED_COLUMN):
-        return _no_rule(exc, raw, base_dir, table)
+        return _no_rule(raw, base_dir, table)
     if code == str(reasons.config.SOURCE_FILE_DECLARED_COLUMN_MISSING):
         return _not_in_the_file(exc, raw, table)
     if code == str(reasons.config.SOURCE_FILE_COLUMN_COUNT_MISMATCH):
@@ -60,15 +56,18 @@ def _typed(text: object) -> "SafeText":
     return cast("SafeText", text)
 
 
-def _no_rule(exc: Exception, raw: dict[str, Any], base_dir: Path, table: str) -> "SafeText | None":
+def _no_rule(raw: dict[str, Any], base_dir: Path, table: str) -> "SafeText | None":
+    from decoy_engine.config import declared_column_places
     from decoy_engine.safe_output import SafeText
 
-    found = _POSITION.search(str(exc))
-    if found is None:
+    header = _header(raw, base_dir, table)
+    declared = declared_column_places(raw, table)
+    position = next((i for i, name in enumerate(header, 1) if name not in declared), None)
+    if position is None:
         return None
     names = {"table": name_slot(table)}
-    counts = {"n": count_slot(int(found[1])), "m": count_slot(int(found[2]))}
-    absent = _names_the_file_lacks(raw, base_dir, table)
+    counts = {"n": count_slot(position), "m": count_slot(len(header))}
+    absent = _names_the_file_lacks(raw, table, header)
     if absent:
         names["name"] = name_slot(absent[0])
         return _typed(
@@ -119,21 +118,22 @@ def _entry(raw: dict[str, Any], table: str, column: str) -> dict[str, Any]:
     return {}
 
 
-def _names_the_file_lacks(raw: dict[str, Any], base_dir: Path, table: str) -> list[str]:
-    """The job's columns of `table` that its source file does not have, less those a transform
-    makes. Empty when the file's columns cannot be read."""
+def _header(raw: dict[str, Any], base_dir: Path, table: str) -> list[str]:
+    """The columns of the table's source file, in file order; empty when they cannot be read."""
     from decoy_engine import DecoyError
 
     from decoy.cli.io import lazy_sources
 
     try:
         source = lazy_sources(raw, base_dir).get(table)
-        if source is None:
-            return []
-        held = set(source.schema.names)
+        return [] if source is None else list(source.schema.names)
     except (DecoyError, OSError, ValueError):
         return []
+
+
+def _names_the_file_lacks(raw: dict[str, Any], table: str, header: list[str]) -> list[str]:
+    """The job's columns of `table` that the file does not have, less those a transform makes."""
     entry = _table(raw, table)
     made = {s.get("column") for s in entry.get("transforms") or [] if isinstance(s, dict)}
     named = [c.get("name") for c in entry.get("columns") or [] if isinstance(c, dict)]
-    return [n for n in named if isinstance(n, str) and n not in held and n not in made]
+    return [n for n in named if isinstance(n, str) and n not in header and n not in made]

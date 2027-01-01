@@ -13,9 +13,7 @@ from decoy._safe_slots import count_slot, name_slot
 from decoy.cli.run._error_text import safe_error_text
 
 if TYPE_CHECKING:
-    from decoy_engine.safe_output import SafeText
-
-    from decoy._safe_messages import FallbackText
+    from decoy._safe_messages import FallbackText, SafeText
     from decoy.cli.run._error_text import Failure
 
 Step = tuple["SafeText", "SafeText"]

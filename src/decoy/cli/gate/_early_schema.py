@@ -3,7 +3,7 @@ config findings, and by `decoy run` first."""
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import cast
 
 from decoy._display import Loc
 from decoy.cli.gate._layers import GateFinding, schema_findings
@@ -19,7 +19,7 @@ def _early_schema_codes() -> tuple[str, ...]:
     )
 
 
-def early_schema_findings(raw: Any) -> list[GateFinding]:
+def early_schema_findings(raw: object) -> list[GateFinding]:
     """The config refusals `decoy run` must raise before any source is touched, else [].
 
     A setting the CLI does not have yet, and two facts of the schema: two targets the
@@ -45,7 +45,7 @@ def early_schema_findings(raw: Any) -> list[GateFinding]:
     return []
 
 
-def quarantine_findings(raw: Any) -> list[GateFinding]:
+def quarantine_findings(raw: object) -> list[GateFinding]:
     """One error for each column that asks to set aside the rows whose value does not fit its
     declared type (`error_policy: quarantine`). The CLI has no store for those rows yet. The
     separate `quarantine:` block is another feature and is not refused."""
@@ -59,7 +59,7 @@ def quarantine_findings(raw: Any) -> list[GateFinding]:
     return found
 
 
-def _refused(raw: Any, table: int, column: int) -> GateFinding:
+def _refused(raw: object, table: int, column: int) -> GateFinding:
     from decoy_engine import reasons
     from decoy_engine.safe_output import SafeText
 
