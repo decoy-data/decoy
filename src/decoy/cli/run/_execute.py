@@ -13,6 +13,7 @@ from decoy.cli.extras import (
     check_cloud_endpoints_supported,
     check_geo_extra,
 )
+from decoy.cli.gate import shown_notice_names
 from decoy.cli.io import (
     DuckDBSourceError,
     TargetSink,
@@ -439,7 +440,7 @@ def execute(ctx: RunContext) -> None:
         refuse_missing_targets(
             ctx.config_dict, result.outputs, () if target is None else target.rows_written()
         )
-        ctx._execution = result
+        ctx._execution = result = shown_notice_names(result)
         # `--chunked` never printed this notice: its Route line already names the backend that
         # ran (`chunked (python)` when no kernel ran), and the docs promise that.
         notice = (

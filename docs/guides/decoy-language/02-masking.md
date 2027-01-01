@@ -43,7 +43,7 @@ A masked column picks its value one of two ways. `decoy run` and `decoy validate
 | Draw | Meaning |
 |---|---|
 | by value | Equal source values give equal output, in any row order and in any subset of rows. The mask secret decides the output, so the run needs one. |
-| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.31; the label stays in the output for a draw that would. |
+| by position | The row position selects the draw. No masking strategy draws this way in engine 0.28.32; the label stays in the output for a draw that would. |
 
 A plain `faker` rule draws by value. With no explicit namespace or binding, columns using the same provider, locale, pool size and provider settings share a namespace. For example, two default `person_first_name` columns can agree across tables. Give them distinct namespaces to keep their mappings separate. Output never prints a namespace. `decoy run --json` and `validate compile --explain` show `ns#` and 8 hex characters of its SHA-256 instead, so columns that share a namespace show the same value.
 
@@ -285,6 +285,20 @@ empty. In a column with no declared type, words such as `NA` are still read as e
 
 `name = expression` adds a column. It takes an expression only; to fill a column with generated
 values, use a `generate` block ([page 4](04-generating.md)).
+
+A new column that stays in the output, and is made from a masked or dropped column, needs its own
+line: give it a rule, or `keep` it to keep the values as made. This also holds when it is made
+through another new column. Without the line, `validate` and `run` refuse the file and name the
+column. With `keep`, both say that the column is kept (`derived_passthrough_of_hidden`). In a YAML
+pipeline file the line is an entry under `columns`, with a rule or `strategy: passthrough`.
+
+A column is unchanged when it has no rule or is only kept (a declared type is fine), no other rule
+writes to it, it is not dropped and it is in no relationship.
+
+A dropped column can have no line. So give a new column its own name, not the name of a dropped
+one.
+
+`sort by` runs before masking, so the row order follows the original values.
 
 ## Sources and targets
 

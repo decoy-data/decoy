@@ -6,15 +6,18 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
-from decoy._safe_messages import message_of, text_of
-from decoy.cli.gate._layers import GateFinding
+from decoy._safe_messages import message_of, name_text, render, text_of
+from decoy.cli.gate._layers import GateFinding, _exception_finding_text, schema_findings
+from decoy.cli.gate._place import ConfigPlace
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from decoy_engine import ExecutionResult
     from decoy_engine.plan import Plan
     from decoy_engine.safe_output import SafeText
 
@@ -79,6 +82,67 @@ def overwrite_findings(raw: dict[str, Any], directory: Path) -> list[GateFinding
         )
         for table, location in fixed_target_overwrites(raw, directory.resolve())
     ]
+
+
+def advisory_findings(config: dict[str, Any]) -> list[GateFinding]:
+    """The config-layer warnings about a config that passed every check before this one."""
+    from decoy.cli.gate._expect import expect_scope_findings
+
+    return [*expect_scope_findings(config), *derived_passthrough_findings(config)]
+
+
+def derived_passthrough_findings(config: dict[str, Any]) -> list[GateFinding]:
+    """One warning for each new column that is kept by `passthrough` and is made from a column
+    that Decoy changes or removes. The engine decides which; `decoy run` shows its own copy."""
+    from decoy_engine.config import PipelineConfigError
+    from decoy_engine.safe_output import SafeText
+    from decoy_engine.verification import derived_target_notices
+
+    try:
+        notices = derived_target_notices(config)
+    except PipelineConfigError as refusal:  # a name that is not text, or reads as a credential
+        # One with no problem list would give no finding, and `validate` would say ok.
+        return schema_findings(refusal, config)
+    findings: list[GateFinding] = []
+    for notice in notices:
+        at = ConfigPlace(table=notice.detail["table"], column=notice.column).where()
+        text = SafeText.literal_template(
+            "A column is kept by passthrough and is made from a column that Decoy changes or "
+            "removes.{at}",
+            texts={"at": cast("SafeText", at)},
+        )
+        findings.append(GateFinding("config", "warning", notice.code, cast("SafeText", text)))
+    return findings
+
+
+def refused_config_finding(error: BaseException, location: Loc | None = None) -> GateFinding:
+    """The config-layer finding for an engine refusal that lists no schema problem."""
+    from decoy_engine.safe_output import SafeText
+
+    what = cast("SafeText", SafeText.const("pipeline validation failed"))
+    text = _exception_finding_text(what, error)
+    return GateFinding("config", "error", "pipeline.validation_error", text, location=location)
+
+
+def shown_notice_names(result: ExecutionResult) -> ExecutionResult:
+    """A run's result with the table and column of its derived-column notices as `validate`
+    shows them. Every later reader (output, `--json`, result file, evidence) takes these."""
+    from decoy_engine.reasons.warning import DERIVED_PASSTHROUGH_OF_HIDDEN
+
+    code = str(DERIVED_PASSTHROUGH_OF_HIDDEN)
+    if not any(w.code == code for w in result.warnings):
+        return result
+    warnings = tuple(
+        replace(
+            w,
+            column=render(name_text(w.column)),
+            detail={**w.detail, "table": render(name_text(w.detail["table"]))},
+        )
+        if w.code == code
+        else w
+        for w in result.warnings
+    )
+    return replace(result, warnings=warnings)
 
 
 def fk_parents(config: Mapping[str, Any]) -> dict[tuple[str, str], list[tuple[str, str]]]:
