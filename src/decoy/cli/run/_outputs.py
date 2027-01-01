@@ -190,7 +190,7 @@ def with_set_aside_counts(ctx: RunContext, context: ErrorContext) -> ErrorContex
     return context
 
 
-def count_warnings(ctx: RunContext) -> list[dict]:
+def count_warnings(ctx: RunContext, *, failed: bool) -> list[dict]:
     """The run's counts as warnings of the run result: rows set aside (one per table) and cells
     emptied (one per column and reason), each with its number as `count`."""
     aside = [
@@ -203,7 +203,7 @@ def count_warnings(ctx: RunContext) -> list[dict]:
             "column": w["column"],
             "count": w["detail"]["cells"],
         }
-        for w in emptied_warnings(ctx)
+        for w in ([] if failed else emptied_warnings(ctx))  # a failed run reports none
     ]
     return [*aside, *emptied]
 

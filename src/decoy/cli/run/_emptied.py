@@ -10,7 +10,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from decoy._safe_messages import name_text, render
-from decoy.cli.run._context import delivery_withheld, sample_discarded, shown_published
+from decoy.cli.io import deliverable
+from decoy.cli.run._context import delivery_withheld, sample_discarded
 from decoy.cli.run._warning_codes import CELLS_EMPTIED, SENTINEL_CELLS_EMPTIED, warning_entry
 from decoy.ui.summary import render_warnings
 from decoy.ui.theme import hint
@@ -47,25 +48,25 @@ def emptied_cells(metrics: Mapping[str, Any]) -> list[dict]:
     return entries
 
 
-def _reportable(ctx: RunContext, *, staged: bool) -> list[dict]:
-    """The entries this run may report: those of output that went out.
+def _reportable(ctx: RunContext) -> list[dict]:
+    """The entries this run may report, for the tables it set out to write.
 
-    A withheld delivery and a discarded sample report none. Otherwise a table counts when the
-    publication ledger holds it. `staged` is for the evidence record, which is written before
-    publication and published only together with the outputs."""
+    A withheld delivery and a discarded sample report none, and a failed run asks for none
+    (`count_warnings`), so a count never speaks of output that did not go out. A table with no
+    target is not written, so it is not counted; the entry with no name is kept only when every
+    table is written."""
     entries = getattr(ctx, "_emptied", None)
     if not entries or delivery_withheld(ctx) or sample_discarded(ctx):
         return []
-    if staged:
-        return entries
-    published = shown_published(ctx)
-    return [e for e in entries if published and (e["table"] is None or e["table"] in published)]
+    written = deliverable(ctx.config_dict)
+    whole = all(table["name"] in written for table in ctx.config_dict["tables"])
+    return [e for e in entries if (whole if e["table"] is None else e["table"] in written)]
 
 
-def emptied_warnings(ctx: RunContext, *, staged: bool = False) -> list[dict]:
+def emptied_warnings(ctx: RunContext) -> list[dict]:
     """The reportable entries as warnings of the run, with names as a person may see them."""
     found = []
-    for entry in _reportable(ctx, staged=staged):
+    for entry in _reportable(ctx):
         table, column = (
             None if entry[part] is None else render(name_text(entry[part]))
             for part in ("table", "column")

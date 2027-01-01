@@ -351,3 +351,118 @@ def test_cells_of_a_column_with_no_shown_name_are_counted_without_it(
     assert _lines(human.output) == sorted([UNNAMED, _line(ON_ERROR, "people", "qty", 3)])
     for warnings in (payload["warnings"], payload["result"]["warnings"], emptied):
         assert "rate/hour" not in json.dumps([w for w in warnings if w["code"] == ON_ERROR])
+
+
+def _two(folder: Path, *, targets: tuple, clean: str = "", unnamed: bool = False) -> Path:
+    """`people` and `orders`. `targets` are the tables that are written, `clean` is a table with
+    nothing to empty, and `unnamed` adds the column the engine leaves out by name to `orders`."""
+    path = _pipeline(folder, "plain")
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    columns = _columns()
+    header, rows = "id,qty,age", _rows(3, 2)
+    if unnamed:
+        columns = [*columns, {"name": "rate/hour", "strategy": "passthrough", **INTEGER}]
+        columns[-1]["error_policy"] = "null"
+        header = "id,qty,age,rate/hour"
+        rows = "id,qty,age\n" + rows.split("\n", 1)[1]
+        rows = "".join(f"{line},{BAD}\n" for line in rows.splitlines()[1:])
+        rows = f"{header}\n{rows}"
+    (folder / "orders.csv").write_text(rows, encoding="utf-8")
+    config["sources"]["orders"] = csv_source(folder / "orders.csv")
+    config["tables"].append({"name": "orders", "columns": columns})
+    config["targets"] = {
+        name: {"type": "file", "format": "csv", "path": str(folder / f"{name}.out.csv")}
+        for name in targets
+    }
+    if clean:
+        (folder / f"{clean}.csv").write_text(_rows(0, 0), encoding="utf-8")
+    path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("unnamed", [False, True], ids=["named", "unnamed"])
+def test_a_table_that_is_not_written_is_not_counted(tmp_path: Path, unnamed: bool) -> None:
+    pipeline = _two(tmp_path, targets=("people",), clean="people", unnamed=unnamed)
+    evidence, document = tmp_path / "evidence.json", tmp_path / "result.json"
+
+    machine = _run(
+        pipeline, "plain", "--json", "--evidence-out", str(evidence), "--result", str(document)
+    )
+    human = _run(pipeline, "plain")
+
+    assert (machine.exit_code, human.exit_code) == (0, 0), machine.output + human.output
+    assert not list(tmp_path.rglob("orders.out.csv"))
+    assert "emptied" not in human.output
+    _assert_no_counts(machine, document, evidence)
+
+
+def test_a_written_table_keeps_its_counts_beside_one_without_a_target(tmp_path: Path) -> None:
+    result = _run(_two(tmp_path, targets=("people",)), "plain", "--json")
+
+    assert result.exit_code == 0, result.output
+    found = _found(json.loads(result.stdout)["warnings"], lambda w: w["detail"]["cells"])
+    assert found == _wanted(["people"])
+
+
+@pytest.mark.parametrize("unnamed", [False, True], ids=["named", "unnamed"])
+@pytest.mark.parametrize("flags", [(), ("--json",)], ids=["human", "json"])
+def test_a_second_table_that_fails_to_publish_leaves_no_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: tuple[str, ...], unnamed: bool
+) -> None:
+    pipeline = _two(tmp_path, targets=("people", "orders"), clean="people", unnamed=unnamed)
+    evidence, document = tmp_path / "evidence.json", tmp_path / "result.json"
+    # Targets inside a run folder, published one at a time where the strict route is not available.
+    config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
+    for name, target in config["targets"].items():
+        target["path"] = f"{name}.out.csv"
+    pipeline.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    delivery = importlib.import_module("decoy.cli.io._delivery")
+    monkeypatch.setattr(delivery, "strict_route", lambda root: False)
+    publish = delivery.publish_one
+
+    def second_fails(target, outcome, **kwargs: object) -> None:
+        if str(target.path).endswith("orders.out.csv"):
+            raise OSError("the second table cannot be published")
+        publish(target, outcome, **kwargs)
+
+    monkeypatch.setattr(delivery, "publish_one", second_fails)
+    result = _run(
+        pipeline,
+        "plain",
+        "--evidence-out",
+        str(evidence),
+        "--result",
+        str(document),
+        *flags,
+    )
+
+    assert result.exit_code != 0, result.output
+    assert list(tmp_path.rglob("people.out.csv")), "the first table was published"
+    assert not list(tmp_path.rglob("orders.out.csv"))
+    assert "emptied" not in result.output
+    _assert_no_counts(result, document, evidence)
+
+
+def test_a_failure_after_every_table_is_written_leaves_no_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline = _pipeline(tmp_path, "plain")
+    config = yaml.safe_load(pipeline.read_text(encoding="utf-8"))
+    config["targets"]["people"]["path"] = "people.out.csv"
+    pipeline.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    evidence, document = tmp_path / "evidence.json", tmp_path / "result.json"
+    # Where evidence is written after the outputs, a write that fails ends a published run.
+    delivery = importlib.import_module("decoy.cli.io._delivery")
+    monkeypatch.setattr(delivery, "strict_route", lambda root: False)
+    writing = importlib.import_module("decoy.cli.run._evidence")
+    write = writing._put
+    monkeypatch.setattr(writing, "_put", lambda path, data: write(tmp_path, data))
+
+    result = _run(
+        pipeline, "plain", "--json", "--evidence-out", str(evidence), "--result", str(document)
+    )
+
+    assert result.exit_code == 3, result.output
+    assert list(tmp_path.rglob("people.out.csv")), "the table was published"
+    assert json.loads(document.read_text(encoding="utf-8"))["tables"]
+    _assert_no_counts(result, document, evidence)

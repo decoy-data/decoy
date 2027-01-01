@@ -11,7 +11,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
-- **A run says how many cells it emptied.** For each column where `error_policy: null` emptied cells, the run has the warning `cells_emptied` with their number. A word listed in `sentinel_to_null` is reported as `sentinel_cells_emptied`: a `Note:` line in the terminal, and an entry in `warnings` in `--json`, the run result and evidence. Neither holds a value, and a run that publishes no output reports no count. The exit code stays 0.
+- **A run says how many cells it emptied.** For each column where `error_policy: null` emptied cells, the run has the warning `cells_emptied` with their number. A word listed in `sentinel_to_null` is reported as `sentinel_cells_emptied`: a `Note:` line in the terminal, and an entry in `warnings` in `--json`, the run result and evidence. Neither holds a value, and the counts show only when the run published everything it set out to write, for the tables it writes. The exit code stays 0.
 - **`as text` in the `.decoy` language.** Write `units as text : passthrough` for a CSV column in which words such as `NA`, `null` and `None` are real values. A CSV column without a declared type reads them as empty. It stands for `logical_type: string` with `parse_format: {id: string/exact/v1}`, and `decoy convert` writes it for a YAML column with that pair.
 
 ### Changed

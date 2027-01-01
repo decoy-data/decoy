@@ -71,7 +71,7 @@ def _count_warnings(ctx: RunContext) -> list[dict]:
             "column": w["column"],
             "detail": {"table": w["table"], **w["detail"]},
         }
-        for w in emptied_warnings(ctx, staged=True)
+        for w in emptied_warnings(ctx)
     ]
     return [*aside, *emptied]
 

@@ -79,7 +79,7 @@ def test_the_emptied_cell_warnings_are_built_by_the_shared_entry_point(
     codes = importlib.import_module("decoy.cli.run._warning_codes")
     assert {emptied.CELLS_EMPTIED, emptied.SENTINEL_CELLS_EMPTIED} <= codes.CLI_WARNING_CODES
     entry = {"code": "not_listed", "table": "t", "column": "c", "count": 1}
-    monkeypatch.setattr(emptied, "_reportable", lambda ctx, staged: [entry])
+    monkeypatch.setattr(emptied, "_reportable", lambda ctx: [entry])
 
     with pytest.raises(ValueError, match="unknown CLI warning code"):
         emptied.emptied_warnings(object())
