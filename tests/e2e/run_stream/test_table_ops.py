@@ -3,6 +3,8 @@ whole-table run delivers; a job the engine does not admit keeps the whole table.
 
 from __future__ import annotations
 
+import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -179,3 +181,78 @@ def test_the_plan_says_that_the_run_decides_from_the_data(
     assert "a run reads the columns the transforms name first and may run in chunks" in shown
     assert "table_ops" not in shown
     assert not targets[0].exists()
+
+
+def test_the_card_the_evidence_and_the_result_count_the_rows_delivered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_probe(monkeypatch, chunk_rows=700)
+    notes = _lane_notes(monkeypatch)
+    out = tmp_path / "out"
+    out.mkdir()
+    config, _ = _build(tmp_path, OPS["filter"], "parquet")(out)
+    evidence, document = out / "evidence.json", out / "result.json"
+    files = ["--evidence-out", str(evidence), "--result", str(document)]
+
+    result = runner.invoke(app, ["run", str(config), "--json", *files])
+
+    assert result.exit_code == 0, result.output
+    assert notes == [{"lane": "stream"}]
+    kept = ROWS - len(range(1, ROWS, 400))  # the rows whose `first` is not f1
+    assert [t["rows"] for t in json.loads(result.stdout)["tables"]] == [kept]
+    assert [t["rows_out"] for t in json.loads(document.read_text())["tables"]] == [kept]
+    assert json.loads(evidence.read_text())["row_counts"] == {"people": kept}
+
+
+@pytest.mark.parametrize("expression", ["first != 'f1'", "age > 1000"], ids=["stream", "fallback"])
+def test_a_source_cut_short_after_the_first_read_leaves_the_target_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expression: str
+) -> None:
+    from decoy_engine.execution.chunked import _table_ops_route
+
+    install_probe(monkeypatch, chunk_rows=700)
+    real = _table_ops_route.prepass_table_ops
+    source = tmp_path / "in.parquet"
+
+    def then_cut(*args: object, **kwargs: object) -> object:
+        made = real(*args, **kwargs)
+        other = tmp_path / "cut.parquet"
+        other.write_bytes(source.read_bytes()[: source.stat().st_size // 2])
+        os.replace(other, source)
+        return made
+
+    monkeypatch.setattr(_table_ops_route, "prepass_table_ops", then_cut)
+    out = tmp_path / "out"
+    out.mkdir()
+    ops = [{"op": "filter", "expression": expression}]
+    config, (target,) = _build(tmp_path, ops, "parquet")(out)
+    target.write_bytes(b"as it was")
+
+    result = runner.invoke(app, ["run", str(config), "--json"])
+
+    assert result.exit_code == 3, result.output
+    assert "lazy_source_changed" in result.output
+    assert target.read_bytes() == b"as it was"
+
+
+def test_the_plan_of_a_sorting_job_offers_no_chunks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import decoy_engine
+
+    real = decoy_engine.explain_pipeline
+
+    def small(config: object, sources: object, **kwargs: object) -> object:
+        kwargs.update(chunk_size_rows=700, auto_chunk_threshold_rows=1)
+        return real(config, sources, **kwargs)
+
+    monkeypatch.setattr(decoy_engine, "explain_pipeline", small)
+    monkeypatch.setenv("COLUMNS", "200")
+    out = tmp_path / "out"
+    out.mkdir()
+    config, _ = _build(tmp_path, [{"op": "sort", "by": ["age"]}], "parquet")(out)
+
+    result = runner.invoke(app, ["run", str(config), "--explain-plan"])
+
+    assert result.exit_code == 0, result.output
+    assert "may run in chunks" not in " ".join(result.output.split())

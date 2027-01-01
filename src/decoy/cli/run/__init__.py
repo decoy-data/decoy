@@ -81,6 +81,10 @@ Examples:
     Stream a large source through the engine instead of loading it whole.
     (See: decoy explain chunked.)
 
+  decoy run pipeline.yaml
+    A large table with filter, derive, drop_column or limit can run in chunks,
+    with the same output. A filter that keeps no row runs as a whole table.
+
   decoy run pipeline.yaml --vault vault.bin
     Write an encrypted token vault for columns marked `vault: true`, so
     they can be recovered later with `decoy unmask`. (See: decoy explain vault.)

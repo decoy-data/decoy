@@ -257,9 +257,10 @@ column also needs its `as date("<format>")`. `preserve_values` can be used toget
 
 These run before masking, in the order written.
 
-A large table with `where` (filter), `name = expression` (derive), `drop` or `limit` is masked in
-chunks when the same table without them would be, and the output is the same. Decoy first reads the
-columns these lines name, whole, and holds what they keep. `sort`, `dedupe` on all columns,
+A large table with `where` (filter), `name = expression` (derive), `drop` or `limit` can be masked
+in chunks when the same table without them would be, and the output is the same. Decoy first reads
+the columns these lines name, whole, and holds what they keep. A filter that keeps no row runs as a
+whole table. `sort`, `dedupe` on all columns,
 `quarantine`, `--fidelity`, `--check-output`, `--vault` and the post-scan gate keep the whole table
 in memory, as does a pandas-written Parquet file with a stored index. `decoy run --explain-plan`
 says when a run settles this from the data.
