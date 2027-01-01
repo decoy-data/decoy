@@ -190,7 +190,7 @@ def preflight(
 
     from decoy._display import Loc
     from decoy._safe_messages import failure_text
-    from decoy.cli.gate import run_config_only_checks, validated_dump
+    from decoy.cli.gate import quarantine_findings, run_config_only_checks, validated_dump
     from decoy.cli.gate._layers import problem_text
     from decoy.cli.gate._place import config_place
 
@@ -204,6 +204,17 @@ def preflight(
         raise typer.Exit(code=exit_code_for(exc))
 
     acc.add_pass(name="yaml.syntax", message=_text.yaml_valid())
+
+    if refused := quarantine_findings(raw):
+        for finding in refused:
+            acc.add_fail(
+                name="config.policy",
+                message=finding.message,
+                location=finding.location,
+                code=finding.code,
+            )
+        _emit_preflight_result(state, acc, config_str, fail_on_warning)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # -- Step 2: Schema validation --------------------------------------------
     try:

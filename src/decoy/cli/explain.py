@@ -113,8 +113,8 @@ def _no_row_store_topic(code: str) -> _Topic:
         summary="Rows whose value does not fit a declared type cannot be set aside yet.",
         body=(
             "A column with a `logical_type` says what to do with a value that does not fit it:\n\n"
-            "  error_policy: fail   stops the run and writes nothing (the default)\n"
-            "  error_policy: null   writes an empty cell in its place, and the run says how many\n\n"
+            "  error_policy: fail     stops the run and writes nothing (the default)\n"
+            '  error_policy: "null"   writes an empty cell in its place, and the run says how many\n\n'
             "`error_policy: quarantine`, which would set the row aside, is not available yet.\n\n"
             "The `quarantine:` block of a pipeline is something else, and it works: it sets aside\n"
             "rows that fail a check or a masking rule."

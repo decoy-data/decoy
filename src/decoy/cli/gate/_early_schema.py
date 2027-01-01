@@ -66,7 +66,7 @@ def _refused(raw: object, table: int, column: int) -> GateFinding:
     text = SafeText.literal_template(
         "`error_policy: quarantine`{place}: setting rows aside for values that do not fit the "
         "declared type is not available yet. Use `error_policy: fail` to stop the run at such a "
-        "value and write nothing, or `error_policy: null` to write an empty cell in its place.",
+        'value and write nothing, or `error_policy: "null"` to write an empty cell in its place.',
         texts={"place": column_place(["tables", table, "columns", column], raw)},
     )
     return GateFinding(

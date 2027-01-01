@@ -35,7 +35,7 @@ def loader_text(code: str, location: str, config: object) -> "SafeText | None":
         return None
     if code == "extra_forbidden":
         return _unknown_key(parts, config)
-    if code == "missing" and isinstance(parts[-1], str):
+    if code == "missing" and parts[-1] in _keys_at(parts[:-1]):
         return _typed(
             SafeText.literal_template(
                 "Missing key `{key}`{place}.",
@@ -83,7 +83,8 @@ def _wrong_kind(parts: list[str | int], config: object) -> "SafeText | None":
 
     entry = isinstance(parts[-1], int)
     named = parts[:-1] if entry else parts
-    if not named or not isinstance(named[-1], str):
+    # A key of a free mapping is the user's own word: only a name the schema lists is shown.
+    if not named or not isinstance(named[-1], str) or named[-1] not in _keys_at(named[:-1]):
         return None
     slots = {"key": token_slot(named[-1])}
     where = {"place": column_place(named[:-1], config)}

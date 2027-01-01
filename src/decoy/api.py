@@ -116,6 +116,15 @@ def _warn(warning: str | Warning) -> None:
     warnings.warn(warning, stacklevel=1)
 
 
+def _refuse_unavailable_settings(raw: Any) -> None:
+    """The one column-policy admission of the CLI's commands, before `data` is staged or a source
+    is read."""
+    from decoy.cli.gate import quarantine_findings
+
+    for finding in quarantine_findings(raw)[:1]:
+        raise ConfigValidationError(f"{finding.code}: {finding.text}")
+
+
 def _mask_pre_scan(config_dict: dict, base_dir: Path) -> None:
     """The run-start pre-scan of `mask`, the same core `decoy run` calls (`check_pre_scan`).
 
@@ -555,6 +564,7 @@ def mask(
     raw = _load_config_dict(config)
     refuse_api_identities(raw, data, out, error=ConfigValidationError)
     _validate_mask_secret_ref_shape(raw)
+    _refuse_unavailable_settings(raw)
 
     tmp_paths: list[Path] = []
     sink: DeliverySink | None = None

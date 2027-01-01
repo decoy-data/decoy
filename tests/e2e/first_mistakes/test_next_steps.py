@@ -47,8 +47,9 @@ CASES: dict[str, tuple[dict[str, Any], str, str, str]] = {
         job([_column("email", "fpe", charset="digits")]),
         "email\n1\n",
         "A value in an `fpe` column is too short to encrypt. The `fpe` column is t.email.",
-        "`fpe` needs at least 6 digits, or as many characters of its charset as give a million "
-        "combinations. Use `hash` or `redact` for a column with short values.",
+        "`fpe` needs at least 6 digits to encrypt, or as many characters of its charset as give "
+        "a million combinations. A kept prefix or check digit does not count. Use `hash` or "
+        "`redact` for a column with short values.",
     ),
 }
 
@@ -64,12 +65,54 @@ def test_the_run_names_the_column_and_the_next_step(
     assert hint in found["run text"]
 
 
-def test_the_numbers_of_the_fpe_hint_are_the_engines() -> None:
-    from decoy_engine.transforms import _ff1
+@pytest.mark.parametrize(("value", "exit_code"), (("123456", "0"), ("12345", "3")))
+def test_the_fpe_hint_gives_the_shortest_number_that_works(
+    value: str,
+    exit_code: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert "at least 6 digits" in CASES["a value too short for fpe"][3]
+    config = job([_column("email", "fpe", charset="digits")])
+    found = both(tmp_path, monkeypatch, caplog, config, data=f"email\n{value}\n")
+    assert found["run exit"] == exit_code, found["run text"]
 
-    hint = CASES["a value too short for fpe"][3]
-    assert _ff1.FF1_MIN_DOMAIN == 1_000_000 and "a million combinations" in hint
-    assert f"at least {_ff1.min_domain_length(10)} digits" in hint
+
+@pytest.mark.parametrize("more", (1, 2), ids=("one nested rule more", "two nested rules more"))
+def test_a_column_is_named_only_when_the_job_has_one_fpe_rule(more: int) -> None:
+    from decoy.cli.run._next_steps import next_step
+
+    nested = [{"path": f"$.a{i}", "strategy": "fpe"} for i in range(more)]
+    columns = [
+        {"name": "healthy", "strategy": "fpe"},
+        {"name": "doc", "strategy": "nested", "provider_config": {"rules": nested}},
+    ]
+    error = next_step(_Short(), {"tables": [{"name": "t", "columns": columns}]})
+    assert error is not None
+    assert "healthy" not in str(error[0]) and "doc" not in str(error[0])
+
+
+class _Short(Exception):
+    code = "fpe_unencryptable_domain"
+    strategy = "fpe"
+
+
+def test_rows_are_counted_once_however_many_cells_of_them_failed() -> None:
+    from decoy_engine.errors import RowErrorsFailedError
+
+    from decoy.cli.run._next_steps import next_step
+
+    class _Record:
+        table, column, trigger = "t", "doc", "format_error"
+
+        def __init__(self, row: int) -> None:
+            self.row_index = row
+
+    failed = RowErrorsFailedError((_Record(0), _Record(0), _Record(1)))
+    config = {"tables": [{"name": "t", "columns": [{"name": "doc", "strategy": "nested"}]}]}
+    step = next_step(failed, config)
+    assert step is not None and "2 rows hold a value" in str(step[0])
 
 
 def test_a_declared_number_compares_as_a_number(

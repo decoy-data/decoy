@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._safe_messages import joined
 from decoy._safe_slots import count_slot, name_slot
-from decoy.cli.run._error_text import safe_error_text
+from decoy.cli.run._error_text import clipped, safe_error_text
 
 if TYPE_CHECKING:
     from decoy._safe_messages import FallbackText, SafeText
@@ -31,7 +31,7 @@ def error_and_hint(
     source rows (pandas, pyarrow), so only text the producer or the CLI fixes is kept."""
     step = next_step(engine_exc, getattr(ctx, "config_dict", None))
     if step:
-        return step
+        return clipped(step[0]), clipped(step[1])
     return safe_error_text(
         exc, failure, capacity_code=capacity_code, out_of_memory=out_of_memory
     ), None
@@ -95,8 +95,9 @@ def _short_value_hint() -> "SafeText":
 
     return _typed(
         SafeText.const(
-            "`fpe` needs at least 6 digits, or as many characters of its charset as give a "
-            "million combinations. Use `hash` or `redact` for a column with short values."
+            "`fpe` needs at least 6 digits to encrypt, or as many characters of its charset as "
+            "give a million combinations. A kept prefix or check digit does not count. Use "
+            "`hash` or `redact` for a column with short values."
         )
     )
 
@@ -121,7 +122,7 @@ def _row_errors(exc: BaseException, tables: list[dict[str, Any]]) -> "Step | Non
     if not records:
         return None
     table, column = sorted((r.table, r.column) for r in records)[0]
-    rows = len([r for r in records if (r.table, r.column) == (table, column)])
+    rows = len({r.row_index for r in records if (r.table, r.column) == (table, column)})
     rule = next((c for t, c in _columns(tables) if t == table and c.get("name") == column), {})
     strategy = rule.get("strategy")
     if not isinstance(strategy, str):
@@ -181,26 +182,24 @@ def _short_value(tables: list[dict[str, Any]], strategy: object) -> "Step | None
 
     if strategy != "fpe":
         return None
-    found = [
-        _typed(
-            SafeText.literal_template(
-                "{table}.{column}",
-                names={"table": name_slot(table), "column": name_slot(str(rule.get("name")))},
-            )
-        )
-        for table, rule in _columns(tables)
-        if rule.get("strategy") == "fpe"
+    # The engine names no column here, so one is named only when the job has one `fpe` rule.
+    rules = [
+        (table, column) for table, column in _columns(tables) for _ in range(_fpe_rules(column))
     ]
-    if not found:
-        return None
-    if len(found) == 1:
-        error = SafeText.literal_template(
-            "A value in an `fpe` column is too short to encrypt. The `fpe` column is {columns}.",
-            texts={"columns": found[0]},
-        )
-    else:
-        error = SafeText.literal_template(
-            "A value in an `fpe` column is too short to encrypt. The `fpe` columns are {columns}.",
-            texts={"columns": joined(found)},
-        )
+    if len(rules) != 1:
+        error = SafeText.const("A value in an `fpe` column is too short to encrypt.")
+        return _typed(error), _short_value_hint()
+    table, column = rules[0]
+    error = SafeText.literal_template(
+        "A value in an `fpe` column is too short to encrypt. The `fpe` column is {table}.{column}.",
+        names={"table": name_slot(table), "column": name_slot(str(column.get("name")))},
+    )
     return _typed(error), _short_value_hint()
+
+
+def _fpe_rules(node: object) -> int:
+    """How many `fpe` rules a column holds, nested ones included."""
+    if isinstance(node, dict):
+        own = 1 if node.get("strategy") == "fpe" else 0
+        return own + sum(_fpe_rules(value) for value in node.values())
+    return sum(_fpe_rules(item) for item in node) if isinstance(node, list) else 0

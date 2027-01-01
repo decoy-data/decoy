@@ -214,9 +214,9 @@ def test_undeclared_fails_before_any_row_read_cli(
     args = ["run", str(config)] + (["--chunked"] if route == "chunked" else [])
     result = runner.invoke(app, args)
     assert result.exit_code == 1
-    # For a column with no rule `decoy run` says what to do, in place of the coded line.
-    shown = "column 3 of 3 in the source file has no rule" if case == "column" else code
-    _assert_refused(result.output, shown, tmp_path, spies)
+    _assert_refused(result.output, code, tmp_path, spies)
+    # For a column with no rule `decoy run` also says what to do.
+    assert case != "column" or "column 3 of 3 in the source file has no rule" in result.output
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
@@ -533,12 +533,8 @@ def test_headerless_file_declared_headered_refuses_without_echoing_a_value(
     for args in (["run", str(config)], ["run", str(config), "--json"]):
         result = runner.invoke(app, args)
         assert result.exit_code == 1
-        shown = (
-            "source_file.undeclared_column"
-            if "--json" in args
-            else "column 1 of 3 in the source file has no rule"
-        )
-        assert shown in result.output
+        assert "source_file.undeclared_column" in result.output
+        assert "column 1 of 3 in the source file has no rule" in result.output
         assert not any(n in result.output for n in names)
     assert not (tmp_path / "out.csv").exists()
 
