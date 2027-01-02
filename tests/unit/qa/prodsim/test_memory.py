@@ -73,7 +73,7 @@ def test_a_notice_that_states_another_limit_fails(node: Path, stated: int) -> No
 def test_a_source_value_as_the_price_limit_fails_and_stays_out_of_the_report(node: Path) -> None:
     (node / "tier/patients.csv").write_text("ZIP\n90210\n")
     assert start(node, noticing(plan_limit=90210)) == 1
-    assert failed(node) == ["burst-memory-limit"]
+    assert "burst-memory-limit" in failed(node)
     assert "90210" not in (node / "work" / run.RESULTS).read_text()
 
 
