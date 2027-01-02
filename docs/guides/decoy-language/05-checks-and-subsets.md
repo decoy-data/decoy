@@ -85,7 +85,7 @@ a password in it, is given by its position in the table, such as `#2`.
 
 The check only reports. The run still exits 0, and the output does not change. If the count could
 not finish, for example because the run ran out of memory, the run says so with one warning,
-`unmasked_check_incomplete`, and shows no counts. Nothing is checked for a run that delivers no
+`unmasked_check_incomplete`, and shows no counts. No counts are reported for a run that delivers no
 tables, such as a `--sample` run whose output is discarded. To mask such a column, give it a rule;
 to keep it on purpose, leave it as it is.
 

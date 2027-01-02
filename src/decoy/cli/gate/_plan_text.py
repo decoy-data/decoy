@@ -52,7 +52,7 @@ def _where(place: ConfigPlace, exc: Exception, config: object) -> tuple[SafeText
     from decoy_engine import reasons
 
     linked = getattr(exc, "code", None) == reasons.plan.DECLARED_TYPE_STRATEGY_INCOMPATIBLE
-    if linked and (end := _link_end(read, place, config)) is not None:
+    if linked and (end := _link_end(read, getattr(exc, "path", None), config)) is not None:
         return place.where(), _link_text(*end)
     if place.column is None:
         place = replace(place, column=read)
@@ -63,16 +63,24 @@ def _where(place: ConfigPlace, exc: Exception, config: object) -> tuple[SafeText
     return place.where(), cast("SafeText", reads)
 
 
-def _link_end(reference: str, place: ConfigPlace, config: object) -> tuple[str, str] | None:
-    """The (table, column) the failing child column is declared against and that `reference`
-    (`table.column`) names. The parent is found through the child's own relationship, so a dot
-    inside another table or column name cannot stand for it."""
+def _link_end(reference: str, path: object, config: object) -> tuple[str, str] | None:
+    """The (table, column) that the failing child column (`path`, as the engine wrote it) is
+    declared against and that `reference` (`table.column`) names. The child is taken from the
+    declared names, not from what the display rule lets through, and the parent from the child's
+    own relationship, so a dot in any name cannot stand for another column."""
     from decoy.cli.gate._config_rules import fk_parents
 
-    if not isinstance(config, dict) or place.table is None or place.column is None:
+    tables = config.get("tables") if isinstance(config, dict) else None
+    child = [
+        (t["name"], c["name"])
+        for t in tables or ()
+        if isinstance(t, dict) and isinstance(t.get("name"), str)
+        for c in t.get("columns") or ()
+        if isinstance(c, dict) and path == f"tables.{t['name']}.columns.{c.get('name')}"
+    ]
+    if len(child) != 1 or not isinstance(config, dict):
         return None
-    declared = fk_parents(config).get((place.table, place.column), [])
-    found = [end for end in declared if f"{end[0]}.{end[1]}" == reference]
+    found = [e for e in fk_parents(config).get(child[0], []) if f"{e[0]}.{e[1]}" == reference]
     return found[0] if len(found) == 1 else None
 
 

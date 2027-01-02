@@ -36,7 +36,7 @@ def _survivor_error() -> Exception:
             "match_rate": 0.25,
             "sample_match_count": 1,
             "source_compared": True,
-            "source_identity_rate": 0.2,
+            "source_identity_rate": None,
             "source": "regex",
             "model": None,
             "message": "column matched 'email' in 1 replaced rows that still hold their source value",
@@ -105,4 +105,41 @@ def test_the_report_table_shows_the_share_apart_from_the_source_rate() -> None:
     state = SimpleNamespace(console=Console(file=out, width=200, theme=DECOY_THEME))
     render_residual_pii(state, _survivor_error().report["residual_pii"])
     text = " ".join(out.getvalue().split())
-    assert "Hit share" in text and "25%" in text and "0.20" in text, text
+    assert "Hit share" in text and "25%" in text, text
+
+
+def _finding(**over: object) -> dict:
+    return {**_survivor_error().report["residual_pii"][0], **over}
+
+
+def test_a_failed_finding_of_the_ordinary_scan_gets_no_survivor_line() -> None:
+    """Ten email cells in the output, six of them equal to the source: the detector found them in
+    every cell (`match_rate` 1.0), and only the identity rate (0.6) is about the source."""
+    from decoy.cli.io._integrity_report import survivor_lines
+
+    scan = _finding(match_rate=1.0, sample_match_count=10, source_identity_rate=0.6)
+    assert survivor_lines({"residual_pii": [scan]}) == []
+
+
+@pytest.mark.parametrize(
+    "rate,said", [(0.001, "less than 1%"), (0.999, "99%"), (0.25, "25%"), (1.0, "100%")]
+)
+def test_a_small_or_a_near_total_share_is_never_rounded_to_a_false_one(
+    rate: float, said: str
+) -> None:
+    import io
+    from types import SimpleNamespace
+
+    from rich.console import Console
+
+    from decoy.cli.io._integrity_report import survivor_lines
+    from decoy.ui.summary import render_residual_pii
+
+    finding = _finding(match_rate=rate)
+    (line,) = survivor_lines({"residual_pii": [finding]})
+    assert f": {said} of the covered cells" in line, line
+    out = io.StringIO()
+    render_residual_pii(
+        SimpleNamespace(console=Console(file=out, width=200, theme=DECOY_THEME)), [finding]
+    )
+    assert said in out.getvalue()

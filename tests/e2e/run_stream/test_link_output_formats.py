@@ -25,10 +25,13 @@ def _date(name: str, *, written: bool) -> dict:
     return {**column, "output_format": FORMAT} if written else column
 
 
-def _linked(folder: Path, *, parent: bool, child: bool, dotted: bool = False) -> Path:
+def _linked(
+    folder: Path, *, parent: bool, child: bool, dotted: bool = False, dot_child: bool = False
+) -> Path:
     (folder / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
     (folder / "p.csv").write_text("day\n2020-01-02\n2020-01-03\n", encoding="utf-8")
-    (folder / "c.csv").write_text("seen,n\n2020-01-02,1\n2020-01-03,2\n", encoding="utf-8")
+    seen = "seen.at" if dot_child else "seen"
+    (folder / "c.csv").write_text(f"{seen},n\n2020-01-02,1\n2020-01-03,2\n", encoding="utf-8")
     top, key = ("a.b", "c") if dotted else ("p", "day")
     (folder / "a.csv").write_text("b.c\nx\n", encoding="utf-8")
     config = {
@@ -44,13 +47,13 @@ def _linked(folder: Path, *, parent: bool, child: bool, dotted: bool = False) ->
             *_unrelated(dotted),
             {
                 "name": "c",
-                "columns": [_date("seen", written=child), {"name": "n", "strategy": "passthrough"}],
+                "columns": [_date(seen, written=child), {"name": "n", "strategy": "passthrough"}],
             },
         ],
         "relationships": [
             {
                 "parent": {"table": top, "columns": [key]},
-                "children": [{"table": "c", "columns": ["seen"]}],
+                "children": [{"table": "c", "columns": [seen]}],
                 "orphan_policy": "preserve",
                 "namespace": "days",
             }
@@ -97,6 +100,15 @@ def test_a_dotted_name_elsewhere_does_not_stand_for_the_parent(
     said = result.stdout + result.stderr
     assert result.exit_code == 1, said
     assert "same output_format" in said, said
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
+def test_a_dot_in_the_child_column_name_keeps_the_way_out(tmp_path: Path, command: str) -> None:
+    path = _linked(tmp_path, parent=True, child=False, dot_child=True)
+    result = runner.invoke(app, [command, str(path)])
+    said = result.stdout + result.stderr
+    assert result.exit_code == 1, said
+    assert "same output_format" in said and "column 'day' of table 'p'" in said, said
 
 
 def test_the_way_out_works(tmp_path: Path) -> None:

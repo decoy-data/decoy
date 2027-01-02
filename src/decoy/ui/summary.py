@@ -19,6 +19,7 @@ from rich.markup import escape
 
 from decoy._display import shown, shown_namespace
 from decoy.ui._warning_facts import generic_message as _generic_message
+from decoy.ui._warning_facts import share_text
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info, success, warn
@@ -600,7 +601,7 @@ def render_residual_pii(state: Any, findings: list[Any]) -> None:
             str(f.get("severity", "?")),
             escape(str(f.get("configured_strategy") or "-")),
             f"{rate:.2f}" if isinstance(rate, (int, float)) else "-",
-            f"{share:.0%}" if isinstance(share, (int, float)) else "-",
+            share_text(share) if isinstance(share, (int, float)) else "-",
             escape(str(f.get("message", ""))),
         )
     state.console.print(table)
