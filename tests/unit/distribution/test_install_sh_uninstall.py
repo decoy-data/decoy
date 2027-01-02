@@ -258,12 +258,12 @@ def test_refuses_dangerous_targets_and_calls_neither_rm_nor_rmdir(box: Box, wher
     assert box.guard.calls() == []  # on the red side this log holds the whole folder
 
 
-def _steps(lines: list[str], home: Path) -> list[tuple[str, str]]:
+def _steps(lines: list[str], home: Path, root: Path) -> list[tuple[str, str]]:
     """(kind, path) of each step, with the home shown as H, the launcher's own step included."""
     steps = []
     for line in lines:
-        kind = "rmdir" if re.match(r"\s*rmdir\b", line) else "rm"
-        path = shlex.split(line.strip())[-1].replace(str(home), "H")
+        kind = "rmdir" if re.search(r"(^|\s)rmdir\s", line) else "rm"
+        path = shlex.split(line.strip())[-1].replace(str(home), "H").replace(str(root), "R")
         steps.append((kind, path))
     return steps
 
@@ -272,7 +272,7 @@ def test_the_advice_is_the_list_the_deletion_uses(tmp_path: Path) -> None:
     deleting = Box(tmp_path / "a")
     deleting.fake_install()
     assert deleting.uninstall().returncode == 0
-    deleted = _steps(deleting.guard.done(), deleting.decoy_home)
+    deleted = _steps(deleting.guard.done(), deleting.decoy_home, deleting.root)
     deleted = [
         s
         for s in deleted
@@ -283,8 +283,10 @@ def test_the_advice_is_the_list_the_deletion_uses(tmp_path: Path) -> None:
     refusing.fake_install(refusing.home)
     done = refusing.uninstall(DECOY_HOME=str(refusing.home))
     assert done.returncode != 0
-    advice = [line for line in done.stderr.splitlines() if re.match(r"\s+rm(dir)? '", line)]
-    assert _steps(advice, refusing.home) == deleted
+    advice = [
+        line for line in done.stderr.splitlines() if re.search(r"^\S+ \S+\s+rm(dir)? '", line)
+    ]
+    assert _steps(advice, refusing.home, refusing.root) == deleted
 
 
 # ------------------------------------------------------------------ the refusal rule alone
