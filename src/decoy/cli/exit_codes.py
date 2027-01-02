@@ -337,11 +337,9 @@ def exit_code_for(exc: BaseException) -> int:
         return EXIT_RUNTIME
     if isinstance(exc, DpBudgetError):
         return EXIT_RUNTIME if exc.code == DP_SCHEDULE_MISMATCH else EXIT_INPUT
-    if isinstance(exc, (DpError, CarrierError)):
+    if isinstance(exc, (DpError, CarrierError, FixedWidthParseError)):  # FixedWidth: the file
         return EXIT_INPUT
 
-    if isinstance(exc, FixedWidthParseError):  # a line of the user's file, not a fault of the run
-        return EXIT_INPUT
     if is_out_of_memory(exc):
         return EXIT_CAPACITY
     if isinstance(exc, DecoyError) and getattr(exc, "code", None) in capacity_codes():
