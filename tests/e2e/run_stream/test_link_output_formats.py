@@ -68,8 +68,9 @@ def test_the_refusal_names_both_columns_and_the_way_out(
     said = result.stdout + result.stderr
     assert result.exit_code != 0, said
     assert "declared_type_strategy_incompatible" in said, said
-    assert "p.day" in said and "c.seen" in said, said
-    assert "same output_format" in said, said
+    assert "table 'c', column 'seen'" in said, said
+    assert "column 'day' of table 'p'" in said, said
+    assert "same output_format" in said and "neither" in said, said
 
 
 def test_the_way_out_works(tmp_path: Path) -> None:
