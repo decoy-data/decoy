@@ -145,35 +145,17 @@ def restricted_entry(ctx: RunContext, table: str, path: "os.PathLike[str] | str"
 
 
 class _Finished(Protocol):
-    """The part of the engine's result that names the rows set aside."""
+    """The part of the engine's result that holds the quarantine summary."""
 
     @property
     def quality_metrics(self) -> Mapping[str, Any]: ...
-    @property
-    def row_errors(self) -> tuple: ...
 
 
-def rows_set_aside(config: Mapping[str, Any], execution: _Finished) -> dict[str, int]:
-    """Rows the quarantine took from each table, each row once; empty when it took none.
-
-    The engine reports one total (`quality_metrics["quarantine"]`), so the count per table is
-    made here, in one place, from the records its own removal is made from. It mirrors
-    `decoy_engine.quarantine._normalize_worklist` and `compute_quarantine` (trigger filter, one
-    count per table and row) as `execution._pipeline_finalize` and `execution._sequential` call
-    them. It goes when the engine exports the per-table counts."""
-    metrics = execution.quality_metrics
-    if not (metrics.get("quarantine") or {}).get("total_quarantined"):
-        return {}
-    triggers = config["quarantine"].get("triggers") or []
-    rows: dict[str, set[int]] = {}
-    for error in execution.row_errors:
-        if error.trigger in triggers:
-            rows.setdefault(error.table, set()).add(error.row_index)
-    if "validation_fail" in triggers:
-        report = (metrics.get("validation") or {}).get("validators") or {}
-        for finding in report.get("findings") or ():
-            rows.setdefault(finding["table"], set()).update(finding["failing_row_indices"])
-    return {table: len(found) for table, found in rows.items() if found}
+def rows_set_aside(execution: _Finished) -> dict[str, int]:
+    """Rows the quarantine took from each table, each row once; empty when it took none. The
+    engine counts them (`quality_metrics["quarantine"]["rows_by_table"]`)."""
+    summary = execution.quality_metrics.get("quarantine") or {}
+    return {table: rows for table, rows in (summary.get("rows_by_table") or {}).items() if rows}
 
 
 def _counted(ctx: RunContext) -> list[tuple[str, int]]:
