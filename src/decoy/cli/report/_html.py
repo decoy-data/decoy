@@ -10,6 +10,7 @@ from typing import Any
 from decoy.cli import evidence
 from decoy.safe_url import DisplayCopy
 from decoy.ui.evidence_card import row_count_table
+from decoy.ui.strategy_entries import CONFIGURED_RULES, strategy_words
 
 _HTML_CSS = """\
 body { font-family: monospace; max-width: 900px; margin: 2em auto; background: #111; color: #e0e0e0; }
@@ -163,9 +164,9 @@ def _html_document(manifest: DisplayCopy) -> str:
             parts.append(
                 f"<tr><td>{_esc(s.get('table', '?'))}</td>"
                 f"<td>{_esc(s.get('column', '?'))}</td>"
-                f"<td>{_esc(s.get('strategy', '?'))}</td></tr>"
+                f"<td>{_esc(strategy_words(s))}</td></tr>"
             )
-        parts.append("</table>")
+        parts += ["</table>", f"<p>{CONFIGURED_RULES}</p>"]
 
     # --- Node Timings ---
     if timings_list:

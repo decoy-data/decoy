@@ -8,6 +8,7 @@ from typing import Any
 from decoy.safe_url import DisplayCopy, display_path, path_arg
 from decoy.ui.card import UNLISTED_TABLE, render_card, set_aside_sentence
 from decoy.ui.output import OutputState
+from decoy.ui.strategy_entries import CONFIGURED_RULES, strategy_words
 from decoy.ui.table import make_table
 from decoy.ui.theme import warn
 
@@ -115,8 +116,9 @@ def _summary_tables(state: OutputState, shown: DisplayCopy) -> None:
         for s in strategies:
             if not isinstance(s, dict):
                 continue
-            t.add_row(s.get("table", "?"), s.get("column", "?"), s.get("strategy", "?"))
+            t.add_row(s.get("table", "?"), s.get("column", "?"), strategy_words(s))
         state.console.print(t)
+        state.console.print(CONFIGURED_RULES, markup=False, highlight=False, soft_wrap=True)
 
     columns, rows, said = row_count_table(shown)
     if rows:

@@ -17,6 +17,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **Reports say which rules have a condition.** Each strategy entry of the evidence has `conditional`, and `report show`, `report render` and `validate compile --explain` show `redact, only in rows that meet its condition`. The condition itself is not shown. Evidence written before says `condition not recorded`.
 - **`decoy ci` names the withheld-number warning.** The finding for a `statistical` column on a number column that `decoy fit` withheld has the rule id `validate.statistical_numeric_range_only`. It was `validate.unknown_code`, so the fingerprint of that finding changes once.
 - **A forced stop during clean-up exits with the first signal's code.** When a run is stopped by SIGTERM (or SIGHUP) and two more Ctrl-C end its clean-up, the exit code is 143 (129), not 130.
 - **A CSV row with too few fields is refused (engine 0.28.37).** **Breaking:** a row of a CSV with a header that has fewer fields than the header ends the run with `source_file.column_count_mismatch` and no output. A blank line is skipped. Put a missing cell back where it belongs, and write the commas of empty cells at the end of a row (`2,bob@example.test,`). A file that starts with two byte order marks is refused too (`csv_malformed`). `validate` and `run` name the table for it, and for a fixed-width line that cannot be read they name the table, the line and what is wrong there. `run` stops for it before it starts: exit 1, was 3.

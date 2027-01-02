@@ -96,6 +96,7 @@ from decoy.safe_url import (
     redacted_location,
     remote_location,
 )
+from decoy.ui.strategy_entries import strategy_entries
 
 if TYPE_CHECKING:
     from decoy_engine.records import KindSpec
@@ -365,32 +366,7 @@ def build_manifest(
             warnings_out.append(w)
 
     # --- Strategy summary (no raw values) ---
-    tables = config_dict.get("tables") or []
-    strategies: list[dict[str, str]] = []
-    for table in tables:
-        if not isinstance(table, dict):
-            continue
-        tname = table.get("name", "")
-        for col in table.get("columns") or []:
-            if not isinstance(col, dict):
-                continue
-            strategies.append(
-                {
-                    "table": tname,
-                    "column": col.get("name", ""),
-                    "strategy": col.get("strategy", ""),
-                }
-            )
-        for gen_col in table.get("generate_columns") or []:
-            if not isinstance(gen_col, dict):
-                continue
-            strategies.append(
-                {
-                    "table": tname,
-                    "column": gen_col.get("name", ""),
-                    "strategy": "generate",
-                }
-            )
+    strategies = strategy_entries(config_dict)
 
     binding: dict[str, Any] = {}
     if project_root is not None:

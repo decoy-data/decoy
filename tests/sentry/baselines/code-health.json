@@ -24,7 +24,7 @@
   },
   "src/decoy/cli/evidence.py::build_manifest::lines": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",
-   "max": 184
+   "max": 159
   },
   "src/decoy/cli/evidence.py::build_manifest::params": {
    "reason": "over the limit when the code-health ratchet was recorded (2026-12-29); may only shrink",

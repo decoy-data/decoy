@@ -395,6 +395,7 @@
       "/manifest/run_timestamp": "string",
       "/manifest/schema_version": "string",
       "/manifest/strategies[]/column": "string",
+      "/manifest/strategies[]/conditional": "boolean",
       "/manifest/strategies[]/strategy": "string",
       "/manifest/strategies[]/table": "string",
       "/manifest/timings": "[]",
