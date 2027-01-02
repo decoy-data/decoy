@@ -55,8 +55,8 @@ set -eu
 
 DEFAULT_VERSION_URL="https://trydecoy.com/cli/version.json"
 DEFAULT_BUNDLE_BASE="https://github.com/decoy-data/decoy/releases/download"
-DECOY_HOME="${DECOY_HOME:-$HOME/.decoy}"
-DECOY_BIN_DIR="${DECOY_BIN_DIR:-$HOME/.local/bin}"
+DECOY_HOME="${DECOY_HOME:-${HOME:-}/.decoy}"
+DECOY_BIN_DIR="${DECOY_BIN_DIR:-${HOME:-}/.local/bin}"
 DECOY_VERSION_URL="${DECOY_VERSION_URL:-$DEFAULT_VERSION_URL}"
 
 # --- pinned release public key -------------------------------------------------
@@ -98,6 +98,8 @@ SSH_KEYGEN_FALLBACK="/usr/bin/ssh-keygen"
 die() { printf 'decoy install: %s\n' "$*" >&2; exit 1; }
 info() { printf 'decoy install: %s\n' "$*" >&2; }
 need() { command -v "$1" >/dev/null 2>&1 || die "required tool not found: $1"; }
+# HOME is the base of both default folders and of every startup file we look at.
+[ -n "${HOME:-}" ] || die "HOME is not set; set it to your home folder and run this again"
 
 detect_target() {
   _os=$(uname -s 2>/dev/null || echo unknown)
@@ -285,6 +287,139 @@ json_artifact_field() {
     | grep -o "\"$3\":\"[^\"]*\"" | head -n1 | sed 's/.*":"//;s/"$//'
 }
 
+# --- uninstall: what may be deleted ---------------------------------------------------
+# Uninstall deletes only what an install or a run of Decoy made, each entry by its own name, and
+# never the whole folder. Anything else in the folder stays and is named. The folder itself goes
+# only with rmdir, so it goes only when nothing else is in it.
+#
+# >>> refuse_home
+# refuse_home PATH HOME CWD: returns 0, with the reason on stdout, when PATH must never be emptied:
+# it is empty, the root folder, HOME or a folder that holds HOME, or the current folder or a
+# folder that holds it. Each path is compared after its links are resolved. It deletes nothing.
+refuse_home() {
+  [ -n "$1" ] || { printf 'is empty'; return 0; }
+  _rh=$(cd -P -- "$1" 2>/dev/null && pwd -P) || _rh="$1"
+  _ru=$(cd -P -- "$2" 2>/dev/null && pwd -P) || _ru="$2"
+  _rc=$(cd -P -- "$3" 2>/dev/null && pwd -P) || _rc="$3"
+  while [ "${_rh%/}" != "$_rh" ]; do _rh="${_rh%/}"; done
+  [ -n "$_rh" ] || { printf 'is the root folder'; return 0; }
+  if [ -n "$_ru" ]; then
+    case "$_ru/" in "$_rh"/*) printf 'is your home folder or a folder that holds it'; return 0 ;; esac
+  fi
+  if [ -n "$_rc" ]; then
+    case "$_rc/" in "$_rh"/*) printf 'is the current folder or a folder that holds it'; return 0 ;; esac
+  fi
+  return 1
+}
+# <<< refuse_home
+
+# has_sign HOME: 0 when HOME shows that a Decoy install made it.
+has_sign() {
+  if [ -L "$1/current" ]; then
+    case "$(readlink "$1/current")" in versions/*|*/versions/*) return 0 ;; esac
+  fi
+  [ -f "$1/trust_state.json" ] || [ -f "$1/.install.lock" ] && return 0
+  for _m in "$1"/versions/*/manifest.json; do [ -f "$_m" ] && return 0; done
+  return 1
+}
+
+# owned_each HOME CALLBACK: call CALLBACK with each path that an install or a run of Decoy made
+# under HOME, in the order to delete them. `current` is last, so a repeated run still sees the sign.
+# Of a shared folder name (versions, cache, locks) it lists only our own entries. env and env.fish
+# count only when they hold the text we write; path_env_init must have run.
+owned_each() {
+  if [ ! -L "$1/versions" ]; then
+    for _e in "$1"/versions/.incoming.*; do
+      if [ -e "$_e" ] || [ -L "$_e" ]; then "$2" "$_e"; fi
+    done
+    for _e in "$1"/versions/*/manifest.json; do
+      if [ -f "$_e" ]; then "$2" "${_e%/manifest.json}"; fi
+    done
+  fi
+  for _e in cache/update-check.json locks/batch .settings.lock trust_state.json .install.lock; do
+    # A shared folder name that is a link leads out of the home: nothing below it is ours.
+    case "$_e" in */*) if [ -L "$1/${_e%%/*}" ]; then continue; fi ;; esac
+    if [ -e "$1/$_e" ] || [ -L "$1/$_e" ]; then "$2" "$1/$_e"; fi
+  done
+  if [ -f "$1/env" ] && env_text sh | cmp -s - "$1/env" 2>/dev/null; then "$2" "$1/env"; fi
+  if [ -f "$1/env.fish" ] && env_text fish | cmp -s - "$1/env.fish" 2>/dev/null; then "$2" "$1/env.fish"; fi
+  if [ -L "$1/current" ]; then "$2" "$1/current"; fi
+}
+
+# remove_owned PATH: the one deletion. A link is removed as a link, never followed.
+remove_owned() {
+  if [ -d "$1" ] && [ ! -L "$1" ]; then rm -rf -- "$1"; else rm -f -- "$1"; fi
+}
+
+# say_by_hand PATH: one line of the list printed when a folder is refused.
+say_by_hand() { info "  $(sq "$1")"; }
+
+# launcher_is_ours FILE HOME: 0 when FILE is a link into HOME or the shim that `decoy upgrade`
+# and the first setup write for HOME (its exec line names HOME/current/decoy).
+launcher_is_ours() {
+  if [ -L "$1" ]; then
+    case "$(readlink "$1")" in "$2"/*) return 0 ;; esac
+    return 1
+  fi
+  [ -f "$1" ] || return 1
+  grep -qxF -- "exec $2/current/decoy \"\$@\"" "$1" 2>/dev/null \
+    || grep -qxF -- "exec $(sq "$2/current/decoy") \"\$@\"" "$1" 2>/dev/null
+}
+
+# name_left FOLDER: name what stays in FOLDER. A shared folder name (versions, cache, locks) that
+# still has entries is opened one level, so the user's own entries are named, not the folder.
+name_left() {
+  for _l in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    { [ -e "$_l" ] || [ -L "$_l" ]; } || continue
+    case "${_l##*/}" in
+      versions|cache|locks)
+        if [ -d "$_l" ] && [ ! -L "$_l" ]; then
+          for _k in "$_l"/* "$_l"/.[!.]*; do
+            if [ -e "$_k" ] || [ -L "$_k" ]; then info "left: $_k"; fi
+          done
+          continue
+        fi ;;
+    esac
+    info "left: $_l"
+  done
+}
+
+# name_completion: a completion file that `decoy` wrote for a shell, and the startup line that
+# loads it. Uninstall names them and changes neither.
+name_completion() {
+  _f="$HOME/.bash_completions/decoy.sh"
+  if [ -f "$_f" ]; then
+    printf '%s is still there. Delete it if you do not want decoy completion.\n' "$_f"
+    _line="source '$_f'"
+    if grep -qxF -- "$_line" "$HOME/.bashrc" 2>/dev/null; then
+      printf '%s still loads it. Delete this exact line:\n  %s\n' "$HOME/.bashrc" "$_line"
+    fi
+  fi
+  _f="$HOME/.zfunc/_decoy"
+  if [ -f "$_f" ]; then
+    printf '%s is still there. Delete it if you do not want decoy completion.\n' "$_f"
+    _line='fpath+=~/.zfunc; autoload -Uz compinit; compinit'
+    if grep -qxF -- "$_line" "$HOME/.zshrc" 2>/dev/null; then
+      printf '%s still has the line that reads ~/.zfunc. It is not specific to decoy; delete it only if nothing else needs it:\n  %s\n' "$HOME/.zshrc" "$_line"
+    fi
+  fi
+  _f="$HOME/.config/fish/completions/decoy.fish"
+  if [ -f "$_f" ]; then
+    printf '%s is still there. Delete it if you do not want decoy completion.\n' "$_f"
+  fi
+}
+
+# refuse_uninstall WHY: nothing has been deleted. When the folder still holds a Decoy install, name
+# the entries to remove by hand.
+refuse_uninstall() {
+  info "refusing to uninstall: $DECOY_HOME $1. Nothing was deleted."
+  if has_sign "$_home"; then
+    info "it holds a Decoy runtime next to other files. To remove the runtime by hand, delete these and nothing else:"
+    owned_each "$_home" say_by_hand
+  fi
+  exit 1
+}
+
 # --- PATH setup through our own env files (rustup pattern) ----------------------------
 # Install writes $DECOY_HOME/env (POSIX sh) and $DECOY_HOME/env.fish. They put the launcher dir on
 # PATH, and only when it is missing. Each shell startup file gets ONE appended line that loads the
@@ -420,13 +555,37 @@ report_one() {
 }
 
 uninstall() {
+  # A newline cannot pass through $(...) unchanged, so the folder would not be the one named.
+  case "$DECOY_HOME$DECOY_BIN_DIR" in
+    *"$NL"*) info "refusing to uninstall: DECOY_HOME or DECOY_BIN_DIR has a newline in it. Nothing was deleted."; exit 1 ;;
+  esac
   path_env_init
-  info "removing $DECOY_HOME and $DECOY_BIN_DIR/decoy"
-  rm -f "$DECOY_BIN_DIR/decoy"
-  rm -rf "$DECOY_HOME"
+  _home="$(abs_path "$DECOY_HOME")"
+  if [ -e "$_home" ] || [ -L "$_home" ]; then
+    [ -d "$_home" ] || refuse_uninstall "is not a folder"
+    if _why="$(refuse_home "$_home" "$HOME" "$PWD")"; then refuse_uninstall "$_why"; fi
+    has_sign "$_home" || refuse_uninstall "holds no sign of a Decoy runtime"
+    info "removing what Decoy put in $DECOY_HOME"
+    owned_each "$_home" remove_owned
+    for _d in versions cache locks; do rmdir "$_home/$_d" 2>/dev/null || true; done
+    rmdir "$DECOY_HOME" 2>/dev/null || true
+    if [ -e "$_home" ] || [ -L "$_home" ]; then info "$DECOY_HOME stays, with these entries:"; name_left "$_home"; fi
+  else
+    info "nothing at $DECOY_HOME"
+  fi
+  _bin="$DECOY_BIN_DIR/decoy"
+  if [ -e "$_bin" ] || [ -L "$_bin" ]; then
+    if launcher_is_ours "$_bin" "$_home"; then
+      remove_owned "$_bin"
+      info "removed $_bin"
+    else
+      info "left: $_bin (it does not point into $DECOY_HOME)"
+    fi
+  fi
   if path_safe; then
     _seen=""
     for _s in bash zsh fish sh; do profile_each "$_s" report_one; done
+    name_completion
   fi
   info "uninstalled."
   exit 0
@@ -447,7 +606,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# uninstall deletes the whole home: never as a side effect of the flag that keeps it.
+# uninstall removes what Decoy put in the home: never as a side effect of the flag that keeps it.
 if [ "$ACTION" = uninstall ] && [ "$REPLACE" = 1 ]; then
   die "--replace cannot be combined with uninstall"
 fi
@@ -455,6 +614,9 @@ fi
 
 need tar
 need mktemp
+# Named before any download, so a missing tool is never reported as a checksum mismatch.
+command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 \
+  || die "required tool not found: sha256sum or shasum"
 
 FRESHNESS_DOC=""
 TARGET=$(detect_target)
@@ -512,6 +674,22 @@ if [ "$EXISTING" = 1 ] && [ "$REPLACE" = 0 ]; then
   info "to remove it first, run:    sh install.sh uninstall"
   die "refusing to overwrite an existing install"
 fi
+
+# A launcher folder that cannot be written is found now, before anything is laid down.
+check_launcher_dir() {
+  _p="$DECOY_BIN_DIR"
+  while [ ! -e "$_p" ] && [ ! -L "$_p" ]; do
+    case "$_p" in
+      */*) _p="${_p%/*}"; [ -n "$_p" ] || _p="/" ;;
+      *) _p="." ;;
+    esac
+  done
+  { [ -d "$_p" ] && [ -w "$_p" ] && [ -x "$_p" ]; } \
+    || die "the launcher folder $DECOY_BIN_DIR cannot be written (checked $_p). Set DECOY_BIN_DIR to a folder you can write and run this again. Nothing was installed."
+  [ ! -d "$DECOY_BIN_DIR/decoy" ] \
+    || die "the launcher path $DECOY_BIN_DIR/decoy is a folder. Move it away or set DECOY_BIN_DIR elsewhere. Nothing was installed."
+}
+check_launcher_dir
 
 WORK=$(mktemp -d)
 INCOMING=""

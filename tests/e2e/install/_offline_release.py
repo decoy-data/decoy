@@ -19,6 +19,7 @@ import pytest
 
 import decoy
 from tests.e2e.test_install_replace import HOST, INSTALL_SH, REPO_ROOT, Channel
+from tests.guarded_rm import GuardedRm
 from tests.unit.distribution._helpers import profile_isolation, run_signer, write_key
 
 GUIDE = REPO_ROOT / "docs" / "install.md"
@@ -126,6 +127,12 @@ def install_env(ch: Channel) -> dict[str, str]:
     )
     for name in ("DECOY_LOCAL_BUNDLE", "DECOY_VERSION_URL", "DECOY_BUNDLE_BASE"):
         env.pop(name, None)
+    # Every delete of the installer, the uninstaller and the guide's own commands goes through an
+    # `rm` that acts only inside the test folder; their scratch folders are made there too.
+    scratch = ch.tmp / "scratch"
+    scratch.mkdir(exist_ok=True)
+    env["TMPDIR"] = str(scratch)
+    env["PATH"] = GuardedRm(ch.tmp / "guard", ch.tmp).path(env["PATH"])
     return env
 
 

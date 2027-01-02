@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tests.guarded_rm import GuardedRm
 from tests.unit.distribution._helpers import (
     IDENTITY,
     INSTALL_SH,
@@ -305,13 +306,16 @@ def test_at_v9_known_answer_files_are_removed_with_the_workdir(tmp_path):
 @needs_ssh_keygen
 def test_at_v10_uninstall_and_existing_install_refusal_need_no_verifier(tmp_path):
     tools = tmp_path / "tools"
-    tools.mkdir()
+    guard = GuardedRm(tools, tmp_path)  # rm and rmdir that cannot reach outside tmp_path
     for name in (
         "uname",
         "tar",
         "mktemp",
-        "rm",
         "mkdir",
+        "readlink",
+        "cmp",
+        "sha256sum",
+        "shasum",
         "find",
         "head",
         "cut",
@@ -335,11 +339,13 @@ def test_at_v10_uninstall_and_existing_install_refusal_need_no_verifier(tmp_path
         and shutil.which("ssh-keygen", path=str(tools)) is None
     )
     (tmp_path / "home" / "versions" / "0.1.0").mkdir(parents=True)
+    (tmp_path / "home" / "versions" / "0.1.0" / "manifest.json").write_text("{}")
     r = _run(INSTALL_SH, env)
     assert r.returncode == 1 and "refusing to overwrite an existing install" in r.stderr
     assert "cannot verify" not in r.stderr and "required tool" not in r.stderr
     r = _run(INSTALL_SH, env, "uninstall")
     assert r.returncode == 0 and not (tmp_path / "home").exists()
+    assert not guard.denied()
 
 
 def test_at_v11_capability_gate_asks_for_ed25519_not_a_binary_named_openssl(tmp_path):

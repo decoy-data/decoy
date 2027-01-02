@@ -749,4 +749,4 @@ app.command(name="convert", rich_help_panel="Start", epilog=CONVERT_EPILOG)(conv
 
 
 if __name__ == "__main__":
-    app()
+    app(prog_name="decoy")  # not "python -m decoy"
