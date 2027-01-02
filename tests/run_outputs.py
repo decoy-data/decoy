@@ -19,3 +19,10 @@ def latest_output(project: Path, rel: str, name: str | None = None) -> Path:
         name = names[0]
     run_id = (out / name / "LATEST").read_text(encoding="utf-8").strip()
     return out / name / run_id / rel
+
+
+def quarantine_summary(config: dict, rows: int, **more: object) -> dict:
+    """The `quality_metrics["quarantine"]` the engine writes for `rows` removed rows, all from
+    the first table of `config`: the total, and the count per table that the CLI reads."""
+    table = config["tables"][0]["name"]
+    return {"total_quarantined": rows, "rows_by_table": {table: rows}, **more}

@@ -67,7 +67,8 @@ def test_the_refusal_names_both_columns_and_the_way_out(
     result = runner.invoke(app, [command, str(path)])
     said = result.stdout + result.stderr
     assert result.exit_code != 0, said
-    assert "declared_type_strategy_incompatible" in said, said
+    if command == "run":  # `validate` shows the words, and the code only in its `--json`
+        assert "declared_type_strategy_incompatible" in said, said
     assert "table 'c', column 'seen'" in said, said
     assert "column 'day' of table 'p'" in said, said
     assert "same output_format" in said and "neither" in said, said

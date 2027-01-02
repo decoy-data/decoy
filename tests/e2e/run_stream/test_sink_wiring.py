@@ -22,6 +22,7 @@ from tests.csv_sources import csv_source, file_source
 from tests.e2e.delivery_sink._support import document, latest, run, runs
 from tests.e2e.run_stream._support import SinkSpy, install_probe, spy_sink
 from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
+from tests.run_outputs import quarantine_summary
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
 KINDS = [pytest.param("strict", marks=posix), "fixed", "pass_through"]
@@ -242,7 +243,9 @@ def _plant_quarantine(monkeypatch: pytest.MonkeyPatch, rows: int) -> list[bytes]
             data = b'{"row": 1}\n' * rows
             Path(path).write_bytes(data)
             emitted.append(data)
-            result.quality_metrics["quarantine"] = {"total_quarantined": rows, "output_path": path}
+            result.quality_metrics["quarantine"] = quarantine_summary(
+                args[0], rows, output_path=path
+            )
         return result
 
     monkeypatch.setattr(decoy_engine, "run_pipeline", wrapped)

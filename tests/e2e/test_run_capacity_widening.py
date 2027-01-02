@@ -154,24 +154,19 @@ def test_a_cyclic_fk_job_over_the_budget_runs_and_says_so(
     assert "memory_may_not_fit" in codes
 
 
-def test_fk_oom_refusal_from_the_engine_keeps_its_exit(
+def test_a_cyclic_fk_vault_job_over_the_budget_runs_and_says_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The engine seals `fk_full_frame_oom_risk_rejected`, so the CLI test reaches it through
-    the public runner: a cyclic FK job with a token vault keeps the refusal."""
-    from decoy_engine.errors import CAPACITY_EXCLUSIONS, CAPACITY_REASON_CODES
-
-    code = "fk_full_frame_oom_risk_rejected"
-    assert code in CAPACITY_EXCLUSIONS
-    assert code not in CAPACITY_REASON_CODES
+    """Engine 0.28.38 no longer refuses a token vault job of a key cycle with small tables: the
+    engine holds it whole and gives the memory notice, as for the job without a vault."""
     for name, value in secret_env().items():
         monkeypatch.setenv(name, value)
     config = _keyed_cyclic_config(tmp_path, vault=True)
-    vault = str(tmp_path / "tokens.vault")
+    vault = tmp_path / "tokens.vault"
     result = runner.invoke(
-        app, ["run", str(config), "--max-memory", "1MB", "--vault", vault, "--json"]
+        app, ["run", str(config), "--max-memory", "1MB", "--vault", str(vault), "--json"]
     )
-    assert result.exit_code == EXIT_RUNTIME, result.output
-    payload = json.loads(result.output)
-    assert payload["reason"]["code"] == code
-    assert payload.get("error_kind") != "capacity"
+    assert result.exit_code == 0, result.output
+    codes = [w["code"] for w in json.loads(result.stdout)["warnings"]]
+    assert "memory_may_not_fit" in codes
+    assert vault.exists()

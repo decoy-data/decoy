@@ -20,6 +20,7 @@ from decoy.cli.io import Ledger, _delivery
 from decoy.cli.io._published import LocalOutput
 from decoy.cli.run._outputs import published_members
 from tests.e2e.delivery_sink._support import (
+from tests.run_outputs import quarantine_summary
     document,
     latest,
     litter,
@@ -386,7 +387,7 @@ def _quarantined(rows: int):
         slot = kwargs.get("quarantine_path")
         if slot:
             Path(slot).write_bytes(b'{"row": 1}\n')
-        result.quality_metrics["quarantine"] = {"total_quarantined": rows}
+        result.quality_metrics["quarantine"] = quarantine_summary(config, rows)
         return result
 
     return wrapped

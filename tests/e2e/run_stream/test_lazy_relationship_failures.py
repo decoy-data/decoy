@@ -126,7 +126,7 @@ def test_introduced_orphan_under_the_integrity_gate_blocks_and_writes_nothing(
     # The engine keeps child keys matched by construction, so (as its own tests do) the defect
     # is planted at the gate's input: every child key is rewritten after the mask.
     import pyarrow as pa
-    from decoy_engine.execution.pipeline.post_scan import _gate as _post_scan
+    from decoy_engine.execution.pipeline.post_scan import _bind as _post_scan
 
     real = _post_scan.PostScanGate.run_resident
 
@@ -158,7 +158,7 @@ def test_integrity_gate_on_a_clean_job_passes_like_base(
 def test_tee_unsupported_defers_the_gate_like_base(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from decoy_engine.execution.pipeline.post_scan import _gate as _post_scan
+    from decoy_engine.execution.pipeline.post_scan import _bind as _post_scan
 
     monkeypatch.setattr(_post_scan, "tee_supported", lambda: False)
     lazy, base, _ = _fallback_cell(
