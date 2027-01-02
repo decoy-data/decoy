@@ -286,7 +286,10 @@ def test_the_advice_is_the_list_the_deletion_uses(tmp_path: Path) -> None:
     advice = [
         line for line in done.stderr.splitlines() if re.search(r"^\S+ \S+\s+rm(dir)? '", line)
     ]
-    assert _steps(advice, refusing.home, refusing.root) == deleted
+    told = _steps(advice, refusing.home, refusing.root)
+    # The launcher sits at another place relative to the folder in the two setups.
+    assert told[0][1].endswith("/bin/decoy") and deleted[0][1].endswith("/bin/decoy")
+    assert told[1:] == deleted[1:]
 
 
 # ------------------------------------------------------------------ the refusal rule alone
