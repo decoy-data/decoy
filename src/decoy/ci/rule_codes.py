@@ -149,6 +149,7 @@ _PYDANTIC_ERROR_TYPES: frozenset[str] = frozenset(
         "no_such_attribute",
         "none_required",
         "ordered_dict_type",
+        "recursion_depth_exceeded",
         "recursion_loop",
         "set_item_not_hashable",
         "set_type",

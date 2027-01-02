@@ -173,7 +173,7 @@ def test_relationship_job_matches_the_resident_run(
         assert (lazy_dir / f"{name}.csv").read_bytes() == (base_dir / f"{name}.csv").read_bytes()
 
 
-def test_bad_fixed_width_field_exits_3_and_writes_nothing(tmp_path: Path, mask_secret: str) -> None:
+def test_bad_fixed_width_field_exits_1_and_writes_nothing(tmp_path: Path, mask_secret: str) -> None:
     (tmp_path / "f.dat").write_text("      a@example.invalid\n", encoding="utf-8")
     layout = {
         "columns": [
@@ -196,6 +196,7 @@ def test_bad_fixed_width_field_exits_3_and_writes_nothing(tmp_path: Path, mask_s
     path = tmp_path / "bad.yaml"
     path.write_text(yaml.dump(cfg), encoding="utf-8")
     result = runner.invoke(app, ["run", str(path)])
-    assert result.exit_code == 3, result.output
+    assert result.exit_code == 1, result.output
+    assert "line 1, column 'id'" in " ".join(result.output.split())
     assert "example.invalid" not in result.output
     assert not (tmp_path / "o.csv").exists()
