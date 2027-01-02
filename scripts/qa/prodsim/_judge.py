@@ -25,7 +25,7 @@ from scripts.bench import supervise
 from scripts.qa.corpus.synthea import TIERS
 from scripts.qa.invariants import i3_repeat, i6_exit
 from scripts.qa.prodsim import _memory, _outputs
-from scripts.qa.prodsim._watch import KEPT, LEAKS, TempUse, temp_problems
+from scripts.qa.prodsim._watch import LEAKS, TempUse, temp_problems
 
 from decoy.cli.io import LayoutError, pipeline_name_for
 
@@ -78,8 +78,12 @@ _OPTIONAL = {
     "project": str,
     "uses_scratch": bool,
     "memory_limit_peaks": int,
+    "memory_limit_mib": int,
+    "memory_expect": str,
 }
 LARGE_TIERS = ("m", "l")
+_MEMORY_FIELDS = {"memory_limit_peaks", "memory_limit_mib", "memory_expect"}
+EXPECT_NOTICE, EXPECT_SILENT = "notice", "silent"
 
 
 class JobTableRefused(ValueError):
@@ -100,8 +104,18 @@ class Job:
     timeout_s: int = DEFAULT_TIMEOUT_S
     project: str = ""  # jobs that name the same project run in one project folder
     uses_scratch: bool = False  # the job must have written to its temp folder
-    # The burst run gets a memory limit of this many times the peak of the serial run. 0: no limit.
+    # The burst run gets a memory limit: this many times the peak of the serial run, or this many
+    # MiB. Both 0: no limit. With a limit, `memory_expect` says whether the run must carry the
+    # warning `memory_may_not_fit` ("notice") or must not ("silent").
     memory_limit_peaks: int = 0
+    memory_limit_mib: int = 0
+    memory_expect: str = ""
+
+    def memory_limit_bytes(self, serial_peak_bytes: int) -> int | None:
+        """The limit of the burst run, or None for a job without one."""
+        if self.memory_limit_mib:
+            return self.memory_limit_mib << 20
+        return self.memory_limit_peaks * serial_peak_bytes if self.memory_limit_peaks else None
 
     @property
     def project_folder(self) -> str:
@@ -139,16 +153,26 @@ def _target_files(pipeline: Path) -> dict[str, str]:
 
 
 def _memory_problem(row: Mapping[str, Any]) -> str | None:
-    """Why a row with a memory limit is refused. The CLI prints the notice that such a run must show
-    only on the sequential route, when `auto` chose it, and without `--quiet`."""
-    if row["memory_limit_peaks"] < 1:
-        return "memory_limit_peaks must be positive"
+    """Why a row with a memory limit or a memory expectation is refused. The warning is in the
+    result of a run that the engine sent to the sequential route, and `--quiet` or a forced route
+    would change that."""
+    limits = [row[k] for k in ("memory_limit_peaks", "memory_limit_mib") if k in row]
+    if len(limits) > 1:
+        return "a job has memory_limit_peaks or memory_limit_mib, never both"
+    if not limits:
+        return "memory_expect needs a memory limit"
+    if limits[0] < 1:
+        return "the memory limit must be positive"
+    if row.get("memory_expect") not in (EXPECT_NOTICE, EXPECT_SILENT):
+        return "a memory limit needs memory_expect = notice or silent"
     if row["mode"] != "mask" or row["tier"] not in LARGE_TIERS:
         return "a job with a memory limit must mask tier m or l"
     if row["expect_route"] != "sequential":
         return "a job with a memory limit must expect the sequential route"
     if row.get("args"):
-        return "a job with a memory limit takes no args: --quiet or a forced route hides the notice"
+        return (
+            "a job with a memory limit takes no args: --quiet or a forced route changes the notice"
+        )
     return None
 
 
@@ -184,7 +208,7 @@ def _row_problem(row: Mapping[str, Any], folder: Path) -> str | None:
     refused = sorted({arg.partition("=")[0] for arg in args} & REFUSED_ARGS)
     if refused:
         return f"args may not hold {refused[0]}"
-    if "memory_limit_peaks" in row and (problem := _memory_problem(row)):
+    if _MEMORY_FIELDS & set(row) and (problem := _memory_problem(row)):
         return problem
     pipeline = folder / row["pipeline"]
     if not pipeline.resolve().is_relative_to(folder.resolve()) or not pipeline.is_file():
@@ -254,6 +278,7 @@ class JobRun:
         str, str
     ]  # each stream to what became of it, one of four fixed words (`_watch.py`)
     scope: _memory.Scope | None = None  # the memory limit it ran under
+    plan: object = None  # `--explain-plan --json` of the same job in a scope of the same limit
 
 
 @dataclass(frozen=True)
@@ -372,19 +397,33 @@ def _mix(route: Mapping[str, object]) -> str | None:
     return _shown(route.get("backend_mix"), BACKEND_MIXES)
 
 
-def _limit_evidence(run: JobRun) -> dict[str, int | None]:
-    """The limit a run was under and the one it said it saw. Nothing for a run without a limit.
-
-    The second is text of the child: it is shown only when the sweep let its stream be kept."""
+def _limit_evidence(run: JobRun, envelope: object) -> dict[str, object]:
+    """The limit a run was under, whether its result carries the memory warning, and what the
+    engine's price said about the limit. Nothing for a run without a limit."""
     if run.scope is None:
         return {}
-    kept = run.captures.get("stderr") == KEPT
+    limit, due = _memory.plan_memory(run.plan)
+    # The price's number is text of the child: only the scope's own limit is recorded, on a match.
     return {
         "scope_memory_max_bytes": run.scope.max_bytes,
-        "notice_host_limit_bytes": (
-            _memory.notice_host_limit(run.process.stderr) if kept else None
-        ),
+        "memory_notice": _memory.notice_state(envelope),
+        "plan_limit_bytes": run.scope.max_bytes if limit == run.scope.max_bytes else None,
+        "plan_notice_due": due,
     }
+
+
+def _memory_checks(job: Job, run: JobRun, limit: Mapping[str, object]) -> dict[str, bool]:
+    """The checks of a run under a limit. A notice job must carry the warning and state the scope's
+    own limit; a silent job must not carry it. A malformed result passes neither."""
+    if run.scope is None:
+        return {}
+    checks = {"memory-scope": run.scope.holds}
+    if job.memory_expect == EXPECT_NOTICE:
+        checks["memory-notice"] = limit["memory_notice"] == _memory.GIVEN
+        checks["memory-limit"] = _memory.plan_states_scope_limit(run.plan, run.scope.max_bytes)
+    else:
+        checks["memory-silent"] = limit["memory_notice"] == _memory.ABSENT
+    return checks
 
 
 def judge_run(job: Job, run: JobRun) -> Verdict:
@@ -403,12 +442,8 @@ def judge_run(job: Job, run: JobRun) -> Verdict:
         "kernel": type(ran) is bool and ran == job.expect_kernel,
         "backends": _backends_ok(route),
     }
-    limit = _limit_evidence(run)
-    if run.scope is not None:
-        stated = limit["notice_host_limit_bytes"]
-        checks["memory-scope"] = run.scope.holds
-        checks["memory-notice"] = stated is not None
-        checks["memory-limit"] = stated is not None and stated == limit["scope_memory_max_bytes"]
+    limit = _limit_evidence(run, envelope)
+    checks |= _memory_checks(job, run, limit)
     # A run that did not end cleanly fails for that alone; its other fields say nothing new.
     failed = ("exit",) if reason else tuple(name for name, passed in checks.items() if not passed)
     record: dict[str, object] = {
@@ -458,6 +493,8 @@ def judge_job(
         "project": job.project_folder,
         "uses_scratch": job.uses_scratch,
         "memory_limit_peaks": job.memory_limit_peaks,
+        "memory_limit_mib": job.memory_limit_mib,
+        "memory_expect": job.memory_expect,
         "expect_exit": job.expect_exit,
         "expect_route": job.expect_route,
         "expect_kernel": job.expect_kernel,
