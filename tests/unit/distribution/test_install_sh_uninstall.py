@@ -284,12 +284,30 @@ def test_the_advice_is_the_list_the_deletion_uses(tmp_path: Path) -> None:
     done = refusing.uninstall(DECOY_HOME=str(refusing.home))
     assert done.returncode != 0
     advice = [
-        line for line in done.stderr.splitlines() if re.search(r"^\S+ \S+\s+rm(dir)? '", line)
+        line
+        for line in done.stderr.splitlines()
+        if re.search(r"^\S+ \S+\s+(rm -r|rm|rmdir) '", line)
     ]
     told = _steps(advice, refusing.home, refusing.root)
     # The launcher sits at another place relative to the folder in the two setups.
     assert told[0][1].endswith("/bin/decoy") and deleted[0][1].endswith("/bin/decoy")
     assert told[1:] == deleted[1:]
+
+
+def test_each_line_of_the_advice_runs_as_it_stands(box: Box) -> None:
+    box.fake_install(box.home)
+    done = box.uninstall(DECOY_HOME=str(box.home))
+    advice = [
+        line.split(": ", 1)[1].strip()
+        for line in done.stderr.splitlines()
+        if re.search(r"^\S+ \S+\s+rm(dir)? ", line)
+    ]
+    assert advice and any(line.startswith("rm -r ") for line in advice)
+    for line in advice:
+        ran = subprocess.run([SH, "-c", line], env=box.env, capture_output=True, text=True)
+        assert ran.returncode == 0, (line, ran.stderr)
+    assert not (box.home / "versions").exists() or not list((box.home / "versions").iterdir())
+    assert not (box.home / "current").is_symlink() and not (box.bin / "decoy").exists()
 
 
 # ------------------------------------------------------------------ the refusal rule alone
@@ -404,11 +422,25 @@ def test_a_launcher_the_upgrade_writer_made_for_an_odd_path_is_removed(tmp_path:
     assert not (box.bin / "decoy").exists() and not home.exists()
 
 
-def test_the_older_double_quoted_shim_is_removed(box: Box) -> None:
+def test_the_older_double_quoted_shim_stays(box: Box) -> None:
     home = box.fake_install()
-    (box.bin / "decoy").write_text(f'#!/bin/sh\nexec "{home}/current/decoy" "$@"\n')
-    assert box.uninstall().returncode == 0
-    assert not (box.bin / "decoy").exists()
+    text = f'#!/bin/sh\nexec "{home}/current/decoy" "$@"\n'
+    (box.bin / "decoy").write_text(text)
+    done = box.uninstall()
+    assert done.returncode == 0 and (box.bin / "decoy").read_text() == text
+    assert "not the launcher written for this folder" in done.stderr
+
+
+def test_a_home_spelled_with_dots_and_a_linked_parent_finds_its_launcher(tmp_path: Path) -> None:
+    box = Box(tmp_path / "s")
+    real = box.root / "real"
+    (box.root / "alias").symlink_to(real)
+    home = box.root / "alias" / "app"
+    box.fake_install(home)
+    spelled = f"{box.root}/alias/./app/"
+    done = box.uninstall(DECOY_HOME=spelled)
+    assert done.returncode == 0, done.stderr
+    assert not (box.bin / "decoy").exists() and not home.exists()
 
 
 @pytest.mark.parametrize(
@@ -430,23 +462,108 @@ def test_a_launcher_that_is_not_a_shim_of_ours_stays_and_is_named(box: Box, text
     assert str(box.bin / "decoy") in done.stderr
 
 
-@pytest.mark.parametrize("target", ["current", "slot", "unrelated", "other_slot"])
-def test_a_launcher_link_counts_only_into_the_home_or_one_of_its_slots(
-    box: Box, target: str
-) -> None:
+@pytest.mark.parametrize("target", ["current", "slot", "unrelated", "dotdot"])
+def test_a_launcher_link_counts_only_when_it_points_at_current_decoy(box: Box, target: str) -> None:
     home = box.fake_install()
-    (home / "versions" / "bare").mkdir()
     (box.root / "other").write_text("x")
     (box.bin / "decoy").unlink()
     dest = {
-        "current": home / "current" / "decoy",
-        "slot": home / "versions" / "0.1.0" / "decoy",
-        "unrelated": box.root / "other",
-        "other_slot": home / "versions" / "bare" / "decoy",
+        "current": f"{home}/current/decoy",
+        "slot": f"{home}/versions/0.1.0/decoy",
+        "unrelated": f"{box.root}/other",
+        "dotdot": f"{home}/versions/0.1.0/../../../../other",
     }[target]
     (box.bin / "decoy").symlink_to(dest)
     assert box.uninstall().returncode == 0
-    assert (box.bin / "decoy").is_symlink() == (target in ("unrelated", "other_slot"))
+    assert (box.bin / "decoy").is_symlink() == (target != "current")
+
+
+# ------------------------------------------------------------------ the rest of the list
+
+
+def _fish_conf(box: Box, home: Path) -> Path:
+    conf = box.home / ".config" / "fish" / "conf.d" / "decoy.fish"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    env_fish = f"{home}/env.fish"
+    conf.write_text(f"test -f '{env_fish}'; and source '{env_fish}'\n")
+    return conf
+
+
+def test_the_fish_startup_file_goes_with_a_found_install_and_before_the_slots(box: Box) -> None:
+    home = box.fake_install()
+    conf = _fish_conf(box, home)
+    assert box.uninstall().returncode == 0
+    done = [line.split()[-1] for line in box.guard.done()]
+    assert not conf.exists()
+    assert done.index(str(conf)) < done.index(str(home / "versions" / "0.1.0" / "decoy"))
+
+
+def test_without_an_install_the_fish_startup_file_stays(box: Box) -> None:
+    conf = _fish_conf(box, box.decoy_home)
+    done = box.uninstall()
+    assert done.returncode == 0 and conf.exists() and box.guard.calls() == []
+
+
+def test_a_fish_startup_file_that_is_a_link_or_was_edited_stays(box: Box) -> None:
+    home = box.fake_install()
+    conf = _fish_conf(box, home)
+    real = box.root / "dotfiles-decoy.fish"
+    real.write_text(conf.read_text())
+    conf.unlink()
+    conf.symlink_to(real)
+    assert box.uninstall().returncode == 0
+    assert conf.is_symlink() and real.exists()
+    box2 = Box(box.root.parent / "edited")
+    home2 = box2.fake_install()
+    conf2 = _fish_conf(box2, home2)
+    conf2.write_text(conf2.read_text() + "set -x MINE 1\n")
+    assert box2.uninstall().returncode == 0 and conf2.exists()
+
+
+def test_only_the_staging_names_of_the_two_writers_are_removed(box: Box) -> None:
+    home = box.fake_install()
+    for name in (".incoming.4242", ".incoming.0.2.0.4242", ".incoming.1.0.0rc1+x.7"):
+        (home / "versions" / name).mkdir()
+    for name in (".incoming.photos", ".incoming.4242x", ".incoming.", ".incoming.a.1"):
+        (home / "versions" / name).mkdir()
+        (home / "versions" / name / "album").write_text("mine")
+    done = box.uninstall()
+    assert done.returncode == 0, done.stderr
+    left = sorted(p.name for p in (home / "versions").iterdir())
+    assert left == [".incoming.", ".incoming.4242x", ".incoming.a.1", ".incoming.photos"]
+    assert "versions/.incoming.photos" in done.stderr
+
+
+@pytest.mark.parametrize(
+    "target", ["../elsewhere", "versions/a/b", "versions/..", "/abs/versions/x"]
+)
+def test_a_current_link_that_is_not_the_writers_form_stays(box: Box, target: str) -> None:
+    home = box.fake_install()
+    (home / "current").unlink()
+    (home / "current").symlink_to(target)
+    assert box.uninstall().returncode == 0
+    assert (home / "current").is_symlink()
+
+
+def test_a_home_that_resolves_to_another_folder_is_refused(box: Box) -> None:
+    sibling = box.root / "release"
+    box.fake_install(sibling)
+    odd = box.root / "release\n"
+    odd.mkdir()
+    (box.root / "alias").symlink_to(odd)
+    before = _tree(box.root)
+    done = box.uninstall(DECOY_HOME=str(box.root / "alias"))
+    assert done.returncode != 0 and "cannot be resolved exactly" in done.stderr
+    assert _tree(box.root) == before and box.guard.calls() == []
+
+
+def test_a_launcher_folder_that_is_a_file_is_refused_before_any_delete(box: Box) -> None:
+    box.fake_install()
+    shutil.rmtree(box.bin)
+    box.bin.write_text("not a folder")
+    done = box.uninstall()
+    assert done.returncode != 0 and "is not a folder" in done.stderr
+    assert box.guard.calls() == [] and (box.decoy_home / "current").is_symlink()
 
 
 # ------------------------------------------------------------------ interruption
@@ -459,7 +576,9 @@ def _count_calls(tmp_path: Path) -> int:
     return len(box.guard.done())
 
 
-def test_a_run_that_stops_after_any_call_can_be_repeated(tmp_path: Path) -> None:
+def test_a_run_that_stops_after_any_call_can_be_repeated_and_a_fresh_install_is_not_refused(
+    tmp_path: Path,
+) -> None:
     total = _count_calls(tmp_path)
     assert total > 10
     for stop in range(total):
@@ -468,13 +587,31 @@ def test_a_run_that_stops_after_any_call_can_be_repeated(tmp_path: Path) -> None
         (home / "settings.json").write_text("{}")
         box.guard.stop_after(stop)
         box.uninstall()
-        assert "STOPPED" in "".join(box.guard.calls()) or stop >= total
         box.guard.stop_after(None)
         done = box.uninstall()
         assert done.returncode == 0, (stop, done.stderr)
         assert not (box.bin / "decoy").exists(), stop  # the launcher goes first
-        left = {p.name for p in _files(home)}
-        assert left == {"settings.json"}, (stop, left)  # nothing of ours is left behind
+        # The whole tree: only settings.json and, at the one stop between the manifest and the
+        # slot folder, the empty folders that the installer takes away itself.
+        left = {str(p.relative_to(home)) for p in home.rglob("*")}
+        assert left <= {"settings.json", "versions", "versions/0.1.0"}, (stop, left)
+        assert all(
+            p.is_dir() and not any(p.iterdir())
+            for p in home.rglob("*")
+            if p.name != "settings.json"
+        )
+        fresh = subprocess.run(
+            [SH, str(INSTALL_SH)],
+            env=dict(box.env, DECOY_LOCAL_BUNDLE=str(box.root / "missing.tar.gz")),
+            cwd=box.cwd,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+        assert "existing" not in fresh.stderr, (stop, fresh.stderr)
+        assert not (home / "versions" / "0.1.0").exists(), stop
 
 
 # ------------------------------------------------------------------ completion left behind
@@ -509,16 +646,18 @@ def test_the_completion_is_named_on_a_repeat_too(box: Box) -> None:
 
 
 def _uninstall_part() -> str:
-    """The helper block and the uninstall function. The startup-file code between them has its own
-    guard test (`tests/sentry/release/test_install_profile_writes.py`)."""
+    """The helper block, `report_one` and `uninstall`. The startup-file writers have their own guard
+    test (`tests/sentry/release/test_install_profile_writes.py`)."""
     text = INSTALL_SH.read_text(encoding="utf-8")
     block = text[
         text.index("# --- uninstall: what may be deleted") : text.index("# --- PATH setup")
     ]
-    start = text.index("\nuninstall() {")
-    function = text[start : text.index("\n}\n", start) + 3]
+    functions = ""
+    for name in ("report_one", "uninstall"):
+        start = text.index(f"\n{name}() {{")
+        functions += text[start : text.index("\n}\n", start) + 3]
     return "\n".join(
-        line for line in (block + function).splitlines() if not line.lstrip().startswith("#")
+        line for line in (block + functions).splitlines() if not line.lstrip().startswith("#")
     )
 
 

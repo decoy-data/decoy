@@ -98,9 +98,7 @@ SSH_KEYGEN_FALLBACK="/usr/bin/ssh-keygen"
 die() { printf 'decoy install: %s\n' "$*" >&2; exit 1; }
 info() { printf 'decoy install: %s\n' "$*" >&2; }
 need() { command -v "$1" >/dev/null 2>&1 || die "required tool not found: $1"; }
-# HOME is the base of both default folders and of every startup file we look at.
 [ -n "${HOME:-}" ] || die "HOME is not set; set it to your home folder and run this again"
-# Unset means the default; set but empty is a mistake, never a default.
 [ -n "$DECOY_HOME" ] || die "DECOY_HOME is set but empty; unset it or name a folder"
 [ -n "$DECOY_BIN_DIR" ] || die "DECOY_BIN_DIR is set but empty; unset it or name a folder"
 
@@ -291,31 +289,34 @@ json_artifact_field() {
 }
 
 # --- uninstall: what may be deleted ---------------------------------------------------
-# Uninstall deletes only what Decoy made, entry by entry, and never the whole folder. The only sign
-# of an install is a bundle slot under versions/ whose manifest.json names the bundle schema. The
-# slots go last, each with its manifest last, so a repeat after an interruption still finds the
-# sign and finishes. Anything else stays and is named; the folder goes only with rmdir.
+# Uninstall deletes only what Decoy made, entry by entry, never the whole folder. The one sign of an
+# install is a bundle slot under versions/ with a manifest that names the bundle schema. Slots go
+# last, each with its manifest last, so a repeat after a stop still finds the sign.
 #
 # >>> refuse_home
-# refuse_home PATH HOME CWD: returns 0, with the reason on stdout, when PATH is empty, cannot be
-# resolved, or is the same folder as HOME, the current folder or one of their ancestors (compared
-# by identity, so links and letter case do not matter). It deletes nothing.
+# refuse_home PATH HOME CWD: 0, with the reason on stdout, when PATH is empty, when one of the three
+# cannot be resolved exactly, or when PATH is the same folder as HOME, the current folder or one of
+# their ancestors (compared by identity). It deletes nothing.
 refuse_home() {
   [ -n "$1" ] || { printf 'is empty'; return 0; }
-  _h=$(cd -P -- "$1" 2>/dev/null && pwd -P) || { printf 'cannot be resolved'; return 0; }
-  for _a in "$2" "$3"; do
-    _a=$(cd -P -- "$_a" 2>/dev/null && pwd -P) || { printf 'cannot be resolved (HOME or the current folder)'; return 0; }
+  _nl="$(printf '\n_')"; _nl="${_nl%_}"
+  _h=""
+  for _a in "$1" "$2" "$3"; do
+    _r="$(cd -P -- "$_a" 2>/dev/null && pwd -P)" || _r=""
+    case "$_r" in ""|*"$_nl"*) printf 'cannot be resolved'; return 0 ;; esac
+    [ "$_r" -ef "$_a" ] || { printf 'cannot be resolved'; return 0; }
+    if [ -z "$_h" ]; then _h="$_r"; continue; fi
     while :; do
-      if [ "$_h" -ef "$_a" ]; then printf 'is, or holds, your home folder or the current folder'; return 0; fi
-      [ "$_a" != / ] || break
-      _a=$(dirname -- "$_a")
+      if [ "$_h" -ef "$_r" ]; then printf 'is, or holds, your home folder or the current folder'; return 0; fi
+      [ "$_r" != / ] || break
+      _r="$(dirname -- "$_r")"
     done
   done
   return 1
 }
 # <<< refuse_home
 
-# slot_ok DIR: a real folder whose manifest.json is a regular file that names the bundle schema.
+# slot_ok DIR: a real folder with a regular manifest.json that names the bundle schema.
 slot_ok() {
   [ -d "$1" ] && [ ! -L "$1" ] && [ -f "$1/manifest.json" ] && [ ! -L "$1/manifest.json" ] \
     && grep -Fq '"schema_version":"cli-bundle-manifest/v1"' "$1/manifest.json" 2>/dev/null
@@ -328,7 +329,7 @@ has_sign() {
   return 1
 }
 
-# pyq STRING: STRING as Python's shlex.quote writes it (the launcher writer uses it).
+# pyq STRING: as Python's shlex.quote writes it (the launcher writer uses it).
 pyq() {
   case "$1" in
     ""|*[!A-Za-z0-9_@%+=:,./-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\"'\"'/g")" ;;
@@ -336,46 +337,49 @@ pyq() {
   esac
 }
 
-# launcher_is_ours FILE HOME...: 0 when FILE is a link to HOME/current/decoy or into one of our slots,
-# or a file whose complete text is a shim `decoy` has written for HOME: today's (quoted as Python
-# quotes) or the older double-quoted one. HOME is tried as given and resolved.
+# launcher_is_ours FILE HOME...: FILE is a link to exactly HOME/current/decoy or holds exactly the
+# shim that `decoy` writes for HOME (tried as given and as resolved).
 launcher_is_ours() {
   _lf="$1"; shift
   for _hl in "$@"; do
-    _hl="${_hl%/}"
     if [ -L "$_lf" ]; then
-      _t="$(readlink "$_lf")"
-      [ "$_t" != "$_hl/current/decoy" ] || return 0
-      case "$_t" in "$_hl/versions/"*) _r="${_t#"$_hl/versions/"}"; slot_ok "$_hl/versions/${_r%%/*}" && return 0 ;; esac
+      [ "$(readlink "$_lf")" != "$_hl/current/decoy" ] || return 0
     elif [ -f "$_lf" ]; then
       _got="$(head -n 3 "$_lf" 2>/dev/null; printf x)"
-      for _q in "$(pyq "$_hl/current/decoy")" "\"$_hl/current/decoy\""; do
-        [ "$_got" != "$(printf '#!/bin/sh\nexec %s "$@"\n' "$_q"; printf x)" ] || return 0
-      done
+      [ "$_got" != "$(printf '#!/bin/sh\nexec %s "$@"\n' "$(pyq "$_hl/current/decoy")"; printf x)" ] || return 0
     fi
   done
   return 1
 }
 
-# owned_each HOME CALLBACK: call CALLBACK KIND PATH (KIND is rm or rmdir) for everything that
-# uninstall removes, in that order: the launcher, env files, single files, staging folders,
-# `current`, then each slot: all its entries, its manifest, the slot folder. One list serves both
-# the deletion and the advice printed when a folder is refused. path_env_init must have run.
+# staging_name NAME: the names the two writers make: .incoming.<pid> and .incoming.<version>.<pid>.
+staging_name() {
+  case "$1" in .incoming.[0-9]*) ;; *) return 1 ;; esac
+  case "${1#.incoming.}" in *[!0-9A-Za-z.+!_-]*) return 1 ;; esac
+  case "${1##*.}" in ""|*[!0-9]*) return 1 ;; esac
+}
+
+# owned_each HOME CALLBACK: CALLBACK KIND PATH (rm or rmdir) for each step of the uninstall, in order:
+# launcher, fish startup file and env files (our text only), single files, staging folders, `current`,
+# then each slot: entries, manifest, folder. The deletion and the advice use this one list.
 owned_each() {
   if launcher_is_ours "$_bin" "$1" "$_given"; then "$2" rm "$_bin"; fi
+  if [ -f "$FISH_CONF" ] && [ ! -L "$FISH_CONF" ] && env_text conf | cmp -s - "$FISH_CONF" 2>/dev/null; then "$2" rm "$FISH_CONF"; fi
   for _e in sh:env fish:env.fish; do
     if [ -f "$1/${_e#*:}" ] && [ ! -L "$1/${_e#*:}" ] && env_text "${_e%%:*}" | cmp -s - "$1/${_e#*:}" 2>/dev/null; then "$2" rm "$1/${_e#*:}"; fi
   done
   for _e in .settings.lock trust_state.json .install.lock cache/update-check.json; do
     if [ -f "$1/$_e" ] && [ ! -L "$1/$_e" ] && [ ! -L "$1/${_e%/*}" ]; then "$2" rm "$1/$_e"; fi
   done
-  if [ ! -L "$1/versions" ]; then
-    for _e in "$1"/versions/.incoming.*; do
-      if [ -d "$_e" ] && [ ! -L "$_e" ]; then "$2" rm "$_e"; fi
-    done
-  fi
-  if [ -L "$1/current" ]; then "$2" rm "$1/current"; fi
   [ ! -L "$1/versions" ] || return 0
+  for _e in "$1"/versions/.incoming.*; do
+    if staging_name "${_e##*/}" && [ -d "$_e" ] && [ ! -L "$_e" ]; then "$2" rm "$_e"; fi
+  done
+  _t="$(readlink "$1/current" 2>/dev/null)" || _t=""
+  case "$_t" in
+    versions/*/*|versions/|versions/.|versions/..|"") ;;
+    versions/*) "$2" rm "$1/current" ;;
+  esac
   for _s in "$1"/versions/*; do
     slot_ok "$_s" || continue
     for _e in "$_s"/* "$_s"/.[!.]* "$_s"/..?*; do
@@ -387,18 +391,21 @@ owned_each() {
   done
 }
 
-# remove_owned KIND PATH: the one deletion. A link is removed as a link, never followed.
+# remove_owned KIND PATH: the one deletion; a link is removed as a link.
 remove_owned() {
   if [ "$1" = rmdir ]; then rmdir -- "$2"
   elif [ -d "$2" ] && [ ! -L "$2" ]; then rm -rf -- "$2"
   else rm -f -- "$2"; fi
 }
 
-# say_by_hand KIND PATH: one line of the advice printed when a folder is refused.
-say_by_hand() { info "  $1 $(sq "$2")"; }
+# say_by_hand KIND PATH: the step as a command to copy.
+say_by_hand() {
+  _k="$1"
+  if [ "$_k" = rm ] && [ -d "$2" ] && [ ! -L "$2" ]; then _k="rm -r"; fi
+  info "  $_k $(sq "$2")"
+}
 
-# name_left FOLDER: name what stays in FOLDER. A shared folder name (versions, cache, locks) that
-# still has entries is opened one level, so the user's own entries are named, not the folder.
+# name_left FOLDER: name what stays; versions, cache and locks are opened one level.
 name_left() {
   for _l in "$1"/* "$1"/.[!.]* "$1"/..?*; do
     { [ -e "$_l" ] || [ -L "$_l" ]; } || continue
@@ -415,29 +422,21 @@ name_left() {
   done
 }
 
-# name_completion: a completion file that `decoy` wrote for a shell, and the startup line that
-# loads it. Uninstall names them and changes neither. Fish reads its file by itself.
+# name_completion: completion files `decoy` wrote and the startup lines that load them; changes none.
 name_completion() {
-  _f="$HOME/.bash_completions/decoy.sh"
-  if [ -f "$_f" ]; then
+  for _c in "bash:$HOME/.bash_completions/decoy.sh:$HOME/.bashrc" "zsh:$HOME/.zfunc/_decoy:$HOME/.zshrc" "fish:$HOME/.config/fish/completions/decoy.fish:"; do
+    _f="${_c#*:}"; _rc="${_f#*:}"; _f="${_f%%:*}"
+    [ -f "$_f" ] || continue
     printf '%s is still there. Delete it if you do not want decoy completion.\n' "$_f"
-    _line="source '$_f'"
-    if grep -qxF -- "$_line" "$HOME/.bashrc" 2>/dev/null; then
-      printf '%s still loads it. Delete this exact line:\n  %s\n' "$HOME/.bashrc" "$_line"
+    case "${_c%%:*}" in
+      bash) _line="source '$_f'" ;;
+      zsh) _line='fpath+=~/.zfunc; autoload -Uz compinit; compinit' ;;
+      *) continue ;;
+    esac
+    if grep -qxF -- "$_line" "$_rc" 2>/dev/null; then
+      printf '%s still has the line that loads it. Delete this exact line (for zsh it also serves other completions):\n  %s\n' "$_rc" "$_line"
     fi
-  fi
-  _f="$HOME/.zfunc/_decoy"
-  if [ -f "$_f" ]; then
-    printf '%s is still there. Delete it if you do not want decoy completion.\n' "$_f"
-    _line='fpath+=~/.zfunc; autoload -Uz compinit; compinit'
-    if grep -qxF -- "$_line" "$HOME/.zshrc" 2>/dev/null; then
-      printf '%s still has the line that reads ~/.zfunc. It is not specific to decoy; delete it only if nothing else needs it:\n  %s\n' "$HOME/.zshrc" "$_line"
-    fi
-  fi
-  _f="$HOME/.config/fish/completions/decoy.fish"
-  if [ -f "$_f" ]; then
-    printf '%s is still there. Fish loads it by itself; delete it if you do not want decoy completion.\n' "$_f"
-  fi
+  done
 }
 
 # --- PATH setup through our own env files (rustup pattern) ----------------------------
@@ -562,30 +561,31 @@ print_path_hint() {
 }
 
 # report_one FILE: uninstall names a startup file that still holds our line; it never edits it.
-# The fish startup file is ours only when its bytes match, and then it is removed.
 report_one() {
   case "$_seen" in *"|$1|"*) return 0 ;; esac
   _seen="$_seen|$1|"
-  if [ "$1" = "$FISH_CONF" ]; then
-    if [ -f "$1" ] && env_text conf | cmp -s - "$1" 2>/dev/null; then rm -f "$1" 2>/dev/null && info "removed $1"; fi
-  elif [ -f "$1" ] && grep -qxF -- "$(profile_line sh)" "$1" 2>/dev/null; then
+  [ "$1" != "$FISH_CONF" ] || return 0
+  if [ -f "$1" ] && grep -qxF -- "$(profile_line sh)" "$1" 2>/dev/null; then
     printf '%s still has the decoy PATH line. It does nothing now; delete this exact line:\n  %s\n' "$1" "$(profile_line sh)"
   fi
   return 0
 }
 
 uninstall() {
-  # A newline cannot pass through $(...) unchanged, so the folder would not be the one named.
+  # $(...) would drop a trailing newline, so the folder would not be the one named.
   case "$DECOY_HOME$DECOY_BIN_DIR" in
     *"$NL"*) info "refusing to uninstall: DECOY_HOME or DECOY_BIN_DIR has a newline in it. Nothing was deleted."; exit 1 ;;
   esac
   path_env_init
-  _given="$(abs_path "$DECOY_HOME")"
+  # Spelled as the launcher writer sees it: no "//", "/./" or trailing "/".
+  _given="$(abs_path "$DECOY_HOME" | sed -e 's://*:/:g' -e ':a' -e 's:/\./:/:' -e 'ta' -e 's:/\.$::' -e 's:\(.\)/$:\1:')"
   _bin="$(abs_path "$DECOY_BIN_DIR")/decoy"
+  if [ -e "${_bin%/decoy}" ] && [ ! -d "${_bin%/decoy}" ]; then info "refusing to uninstall: $DECOY_BIN_DIR is not a folder. Nothing was deleted."; exit 1; fi
+  _home=""
   if [ -e "$_given" ] || [ -L "$_given" ]; then
-    _home="$(cd -P -- "$_given" 2>/dev/null && pwd -P)" || { info "refusing to uninstall: $DECOY_HOME cannot be resolved. Nothing was deleted."; exit 1; }
-  else
-    _home=""
+    _home="$(cd -P -- "$_given" 2>/dev/null && pwd -P)" || _home=""
+    case "$_home" in ""|*"$NL"*) _home="" ;; esac
+    if [ -z "$_home" ] || [ ! "$_home" -ef "$_given" ]; then info "refusing to uninstall: $DECOY_HOME cannot be resolved exactly. Nothing was deleted."; exit 1; fi
   fi
   if [ -z "$_home" ] || ! has_sign "$_home"; then
     info "no Decoy runtime in $DECOY_HOME. Nothing was deleted."
@@ -599,7 +599,7 @@ uninstall() {
     for _d in cache versions; do rmdir "$_home/$_d" 2>/dev/null || true; done
     rmdir "$_home" 2>/dev/null || true
     if [ -e "$_home" ]; then info "$_home stays, with these entries:"; name_left "$_home"; fi
-    if [ -e "$_bin" ] || [ -L "$_bin" ]; then info "left: $_bin (Decoy did not write this file)"; fi
+    if [ -e "$_bin" ] || [ -L "$_bin" ]; then info "left: $_bin (not the launcher written for this folder)"; fi
   fi
   if path_safe; then
     _seen=""
@@ -654,6 +654,8 @@ has_version_dir() {
   for _d in "$VERSIONS"/*/; do
     # A glob with no match leaves the literal pattern, which -d rejects; default globbing
     # also excludes dot dirs, so .incoming/.staging never count as an existing install.
+    # An empty folder is what a stopped uninstall leaves: rmdir takes only such a folder.
+    rmdir "$_d" 2>/dev/null || true
     if [ -d "$_d" ]; then
       return 0
     fi
@@ -698,15 +700,11 @@ fi
 check_launcher_dir() {
   _p="$DECOY_BIN_DIR"
   while [ ! -e "$_p" ] && [ ! -L "$_p" ]; do
-    case "$_p" in
-      */*) _p="${_p%/*}"; [ -n "$_p" ] || _p="/" ;;
-      *) _p="." ;;
-    esac
+    case "$_p" in */*) _p="${_p%/*}"; [ -n "$_p" ] || _p="/" ;; *) _p="." ;; esac
   done
   { [ -d "$_p" ] && [ -w "$_p" ] && [ -x "$_p" ]; } \
-    || die "the launcher folder $DECOY_BIN_DIR cannot be written (checked $_p). Set DECOY_BIN_DIR to a folder you can write and run this again. Nothing was installed."
-  [ ! -d "$DECOY_BIN_DIR/decoy" ] \
-    || die "the launcher path $DECOY_BIN_DIR/decoy is a folder. Move it away or set DECOY_BIN_DIR elsewhere. Nothing was installed."
+    || die "the launcher folder $DECOY_BIN_DIR cannot be written (checked $_p). Set DECOY_BIN_DIR to a folder you can write. Nothing was installed."
+  [ ! -d "$DECOY_BIN_DIR/decoy" ] || die "the launcher $DECOY_BIN_DIR/decoy is a folder. Move it away or set DECOY_BIN_DIR elsewhere. Nothing was installed."
 }
 check_launcher_dir
 
