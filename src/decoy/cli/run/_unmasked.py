@@ -24,6 +24,24 @@ if TYPE_CHECKING:
 _INCOMPLETE = "The check of unmasked columns did not finish."
 
 
+def _advice_failures() -> tuple[type[BaseException], ...]:
+    """What the count can meet: an Arrow failure, an engine refusal of the config, a value or key it
+    cannot read, and running out of memory (`MemoryError`, which the write it watches must survive).
+    Any other error is a fault in the run and is not hidden."""
+    import pyarrow as pa
+    from decoy_engine.errors import DecoyError
+
+    return (
+        pa.ArrowException,
+        DecoyError,
+        MemoryError,
+        ValueError,
+        TypeError,
+        KeyError,
+        ArithmeticError,
+    )
+
+
 class UnmaskedCounter:
     """One run's counts: rows with a hit, by table, column position and kind."""
 
@@ -39,7 +57,7 @@ class UnmaskedCounter:
             return
         try:
             self._count(table, data)
-        except Exception:  # the count is advice: the write it watches goes on, a MemoryError too
+        except _advice_failures():  # the count is advice: the write it watches goes on
             self.failed = True
 
     def _count(self, table: str, data: pa.Table | pa.RecordBatch) -> None:

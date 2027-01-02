@@ -240,3 +240,49 @@ def test_a_table_name_the_display_rule_withholds_is_shown_by_position() -> None:
     found = unmasked_warnings(ctx)
 
     assert sorted((w["table"], w["column"]) for w in found) == [("#1", "a"), ("#2", "a")]
+
+
+def _failures() -> list[type[BaseException]]:
+    import pyarrow as pa
+    from decoy_engine.errors import ConfigError
+
+    return [
+        pa.ArrowInvalid,
+        pa.ArrowNotImplementedError,
+        pa.ArrowCapacityError,
+        ConfigError,
+        MemoryError,
+        ValueError,
+        TypeError,
+        KeyError,
+        OverflowError,
+    ]
+
+
+@pytest.mark.parametrize("failure", _failures(), ids=lambda f: f.__name__)
+def test_a_failure_the_count_can_meet_ends_the_count_and_not_the_write(
+    monkeypatch: pytest.MonkeyPatch, failure: type[BaseException]
+) -> None:
+    config = {"tables": [{"name": "t", "columns": [_keep("a")]}], "targets": {"t": {}}}
+    counter = UnmaskedCounter(config)
+    counter._asked[("t", ("a",))] = [(0, "a")]  # the column is known to go out unmasked
+
+    def refuse(_values: object) -> dict:
+        raise failure("no")
+
+    monkeypatch.setattr("decoy_engine.detection.count_holding_rows", refuse)
+    counter.observe("t", pa.table({"a": ["x"]}))
+    assert counter.failed and counter.rows == {}
+
+
+def test_a_fault_of_the_run_is_not_hidden_by_the_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = {"tables": [{"name": "t", "columns": [_keep("a")]}], "targets": {"t": {}}}
+    counter = UnmaskedCounter(config)
+    counter._asked[("t", ("a",))] = [(0, "a")]
+
+    def broken(_values: object) -> dict:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr("decoy_engine.detection.count_holding_rows", broken)
+    with pytest.raises(RuntimeError):
+        counter.observe("t", pa.table({"a": ["x"]}))
