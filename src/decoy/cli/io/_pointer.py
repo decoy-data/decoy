@@ -57,6 +57,11 @@ def lock_name(leaf: str) -> str:
     return f".{leaf}.decoy-lock"
 
 
+def is_lock_name(name: str) -> bool:
+    """Whether `name` has the shape `lock_name` gives."""
+    return name.startswith(".") and name.endswith(".decoy-lock")
+
+
 def pointer_supported() -> bool:
     """Whether this host runs the engine's pointer (the one answer every delivery caller reads)."""
     return _pointer_supported()

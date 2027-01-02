@@ -332,16 +332,27 @@ def test_flag_rule_refusal_writes_no_result(tmp_path: Path) -> None:
     assert str(cfg) not in result.stdout
 
 
-def test_an_early_result_reserves_only_the_side_files_the_route_makes(tmp_path: Path) -> None:
-    """A run with no local output writes no lock beside `--evidence-out`, so that name is free."""
+@posix_only
+@pytest.mark.parametrize("held", [False, True], ids=["free", "held"])
+def test_an_early_result_never_takes_a_lock_name_on_a_route_without_the_lock(
+    tmp_path: Path, held: bool
+) -> None:
+    """A run with no local output makes no lock beside `--evidence-out`. The name stays the
+    engine's, held or not: the early result is refused and the file is left as it was."""
+    import fcntl
+
     cfg = _write(tmp_path)
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     raw["targets"] = {}
     cfg.write_text(yaml.safe_dump(raw), encoding="utf-8")
     lock = tmp_path / ".ev.json.decoy-lock"
+    lock.write_bytes(b"")
     args = ["run", str(cfg), "--json", "--notify", "bogus"]
     evidence = ["--evidence-out", str(tmp_path / "ev.json")]
-    result = runner.invoke(app, [*args, *evidence, "--result", str(lock)])
+    with lock.open("rb") as handle:
+        if held:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = runner.invoke(app, [*args, *evidence, "--result", str(lock)])
     assert result.exit_code == 1, result.output
-    assert json.loads(result.stdout)["result_status"]["file"] == "written"
-    assert lock.exists()
+    assert json.loads(result.stdout)["result_status"]["file"] == "failed"
+    assert lock.read_bytes() == b""

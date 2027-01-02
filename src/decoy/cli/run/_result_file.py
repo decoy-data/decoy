@@ -76,6 +76,7 @@ def _result_path_clear(config_path: Path, config: dict, placement: OutputPlaceme
         LayoutError,
         OutputKind,
         find_project,
+        is_lock_name,
         overlaps_root,
         planned_outputs,
         project_out_folder,
@@ -85,6 +86,8 @@ def _result_path_clear(config_path: Path, config: dict, placement: OutputPlaceme
     fixed = placement.directory if placement.kind == "fixed" else None
     written, protected = planned_outputs(config_path, config, placement, fixed)
     mine = next(out for out in written if out.kind is OutputKind.RESULT)
+    if is_lock_name(mine.path.name):  # a name the engine keeps for its locks, on every route
+        return False
     if resolved_output_collisions((mine,), protected, placement.library):
         return False
     if any(resolved_output_collisions((other, mine)) for other in written if other is not mine):

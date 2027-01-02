@@ -269,8 +269,9 @@ _SUPPLIED_GATE_CODES = frozenset(
 )
 
 
-def _gate_code_sites() -> tuple[set[str], set[str]]:
-    """Codes that every `GateFinding(...)` in `src/decoy` spells, and the expressions it does not.
+def _gate_code_sites() -> tuple[set[str], set[str], set[str]]:
+    """Codes that every `GateFinding(...)` in `src/decoy` takes, the expressions it does not spell,
+    and the codes written out as a string literal.
 
     A constant is resolved from the module that uses it, so a new producer in any file is read."""
     import importlib
@@ -280,6 +281,7 @@ def _gate_code_sites() -> tuple[set[str], set[str]]:
     root = Path(decoy.__file__).parent
     codes: set[str] = set()
     supplied: set[str] = set()
+    spelled: set[str] = set()
     for path in sorted(root.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         module = None
@@ -296,16 +298,17 @@ def _gate_code_sites() -> tuple[set[str], set[str]]:
             value = getattr(module, arg.id, None) if isinstance(arg, ast.Name) else None
             if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                 codes.add(arg.value)
+                spelled.add(arg.value)
             elif isinstance(value, str):
                 codes.add(value)
             else:
                 supplied.add(ast.unparse(arg))
-    return codes, supplied
+    return codes, supplied, spelled
 
 
 def _cli_gate_codes() -> tuple[set[str], set[str]]:
     """Codes a gate finding spells, and the f-string preflight check names."""
-    codes, _ = _gate_code_sites()
+    codes, _, _ = _gate_code_sites()
     templates: set[str] = set()
     gate_checks = {
         "_check_source_files",
@@ -564,9 +567,16 @@ def test_every_cli_gate_code_and_preflight_template_is_allowlisted() -> None:
 
 
 def test_a_gate_finding_code_not_spelled_in_the_cli_is_a_known_source() -> None:
-    _, supplied = _gate_code_sites()
+    _, supplied, _ = _gate_code_sites()
     assert sorted(supplied - _SUPPLIED_GATE_CODES) == []
     assert _SUPPLIED_GATE_CODES <= supplied, "a listed expression no longer exists"
+
+
+def test_no_registered_gate_code_is_spelled_in_a_finding() -> None:
+    from decoy._text_codes import CLI_GATE_CODES
+
+    _, _, spelled = _gate_code_sites()
+    assert sorted(spelled & CLI_GATE_CODES) == []
 
 
 def test_the_gate_owns_every_code_the_cli_allowlist_adds() -> None:

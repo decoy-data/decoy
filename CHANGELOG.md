@@ -17,6 +17,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy ci` names the withheld-number warning.** The finding for a `statistical` column on a number column that `decoy fit` withheld has the rule id `validate.statistical_numeric_range_only`. It was `validate.unknown_code`, so the fingerprint of that finding changes once.
+- **A forced stop during clean-up exits with the first signal's code.** When a run is stopped by SIGTERM (or SIGHUP) and two more Ctrl-C end its clean-up, the exit code is 143 (129), not 130.
 - **Linked tables are written as the run goes.** A masking run with linked tables no longer holds every table in memory before it writes, where the run can check the keys it wrote: it checks them before anything is published, and a failed check publishes nothing. Runs with `--check-output`, `--fidelity`, `--sample`, a vault, quarantine or the integrity checks work as before. A column that is empty in every row is now `string` in a Parquet output, where it was `null`.
 - **A table with transforms can be masked in chunks.** A plain `decoy run` of one table with `filter`, `derive`, `drop_column`, `limit` or `dedupe` on named columns can run in chunks when the same table without them would, and writes the same output. The columns the transforms name are still read whole, and a filter that keeps no row runs as a whole table. `--explain-plan` says when the run settles this from the data.
 - **`error_policy: quarantine` is refused before the run.** `decoy validate` and `decoy run` name the table and column and say what to use instead: `error_policy: fail` or `error_policy: "null"`. Both exit 1 with `protected_quarantine_unavailable`. The separate `quarantine:` block works as before.
