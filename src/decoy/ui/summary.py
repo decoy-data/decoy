@@ -296,6 +296,7 @@ def warning_record(
         GEO_GENERALIZE_ZIP_UNREADABLE,
         ORPHAN_FK,
         SEED_IGNORED_WITH_MASTER_KEY,
+        TEXT_MASK_SUB_FLOOR_SPAN_HANDLED,
     )
 
     detail = dict(detail or {})
@@ -315,6 +316,10 @@ def warning_record(
             message = _zip_unreadable_message(table, column, detail)
         elif code_ == ORPHAN_FK:
             message = _orphan_message(detail)
+        elif code_ == TEXT_MASK_SUB_FLOOR_SPAN_HANDLED:
+            # `by_detector` says what each `spans.<detector>` count says, so the line shows it once.
+            shown = {k: v for k, v in detail.items() if not k.startswith("spans.")}
+            message = _generic_message(code_, table, column, shown)
         else:
             message = _generic_message(code_, table, column, detail)
     return {"code": code_, "table": table, "column": column, "message": message, "detail": detail}
