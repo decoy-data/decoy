@@ -402,7 +402,7 @@ def test_scan_refuses_text_in_a_gap_when_the_layout_file_leaves_the_width_unset(
 ) -> None:
     data, layout = _gap_fixture(tmp_path)
     result = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 3, result.output  # the file could not be read
     assert "fixed_width_outside_columns_not_blank" in result.output
 
 
@@ -415,7 +415,7 @@ def test_scan_reads_text_in_a_gap_when_the_layout_file_says_false(tmp_path: Path
 def test_scan_takes_true_as_a_setting_and_refuses_another_value(tmp_path: Path) -> None:
     data, layout = _gap_fixture(tmp_path, exact=True)
     strict = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
-    assert strict.exit_code == 1, strict.output
+    assert strict.exit_code == 3, strict.output
     data, layout = _gap_fixture(tmp_path, exact="sometimes")
     bad = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
     assert bad.exit_code == 2, bad.output

@@ -26,13 +26,11 @@ def _line_lengths(detail: Mapping[str, Any]) -> str:
     )
 
 
-# Warnings of the engine with a sentence of their own: the code, and what builds the line.
-_OWN_WORDS = {"fixed_width_line_lengths_differ": _line_lengths}
-
-
 def generic_message(code_: str, table: object, column: object, detail: Mapping[str, Any]) -> str:
-    if code_ in _OWN_WORDS:
-        return _OWN_WORDS[code_](detail)
+    from decoy_engine.reasons.warning import FIXED_WIDTH_LINE_LENGTHS_DIFFER
+
+    if code_ == FIXED_WIDTH_LINE_LENGTHS_DIFFER:
+        return _line_lengths(detail)
     where = ", ".join(
         f"{label} {value}" for label, value in (("table", table), ("column", column)) if value
     )

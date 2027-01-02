@@ -173,7 +173,7 @@ def _allow_categories(pipeline: Path) -> None:
     `init` named in the file."""
     text = pipeline.read_text(encoding="utf-8")
     header = " ".join(line.lstrip("# ") for line in text.splitlines() if line.startswith("#"))
-    named = re.search(r"column\(s\) (.+?) hold category values", header)
+    named = re.search(r"column\(s\) (.+?) hold real values", header)
     assert named, "init named no category column"
     columns = re.findall(r'"([^"]+)"', named.group(1))
     config = yaml.safe_load(text)
