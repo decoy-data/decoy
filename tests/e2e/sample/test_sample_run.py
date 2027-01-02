@@ -15,7 +15,6 @@ import pytest
 import yaml
 
 from tests.e2e.sample._support import (
-from tests.run_outputs import quarantine_summary
     SUFFIX,
     head_ids,
     home_env,
@@ -26,6 +25,7 @@ from tests.run_outputs import quarantine_summary
     single_table,
     snapshot,
 )
+from tests.run_outputs import quarantine_summary
 
 
 @pytest.fixture(autouse=True)

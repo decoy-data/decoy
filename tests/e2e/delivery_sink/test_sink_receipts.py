@@ -20,7 +20,6 @@ from decoy.cli.io import Ledger, _delivery
 from decoy.cli.io._published import LocalOutput
 from decoy.cli.run._outputs import published_members
 from tests.e2e.delivery_sink._support import (
-from tests.run_outputs import quarantine_summary
     document,
     latest,
     litter,
@@ -31,6 +30,7 @@ from tests.run_outputs import quarantine_summary
     runs,
     vaulted,
 )
+from tests.run_outputs import quarantine_summary
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
 
