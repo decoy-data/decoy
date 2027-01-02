@@ -289,7 +289,7 @@ def exit_code_for(exc: BaseException) -> int:
     A pure function of the exception's type and code. Categories: a pre-run gate refusal keeps
     its own 1 or 5; a capacity refusal (an engine error whose code is in the engine's capacity
     set, or a memory error of the host, Arrow or DuckDB) is 5; a config file that cannot be read as a
-    mapping (`ConfigFileError`), an engine `EnvFlagError`, the usage types of `decoy run` and a
+    mapping (`ConfigFileError`), a fixed-width line that does not match its layout, an engine `EnvFlagError`, the usage types of `decoy run` and a
     `unique` generate column the data cannot satisfy are 1; `fit`'s differential-privacy
     errors are 3 for a provenance refusal and a budget schedule mismatch and 1 for the rest;
     a blocking post-scan finding (`PostScanBlockedError`) is 4 and an existing vault (`vault_exists`) is 1;
@@ -322,7 +322,7 @@ def exit_code_for(exc: BaseException) -> int:
     if isinstance(exc, TargetTableMissingError):
         return EXIT_RUNTIME
 
-    from decoy_engine import DecoyError, GenerationError, VaultError
+    from decoy_engine import DecoyError, FixedWidthParseError, GenerationError, VaultError
     from decoy_engine.quality.carriers import CarrierError
     from decoy_engine.quality.dp import DpError
     from decoy_engine.quality.dp_budget import DpBudgetError
@@ -340,6 +340,8 @@ def exit_code_for(exc: BaseException) -> int:
     if isinstance(exc, (DpError, CarrierError)):
         return EXIT_INPUT
 
+    if isinstance(exc, FixedWidthParseError):  # a line of the user's file, not a fault of the run
+        return EXIT_INPUT
     if is_out_of_memory(exc):
         return EXIT_CAPACITY
     if isinstance(exc, DecoyError) and getattr(exc, "code", None) in capacity_codes():
