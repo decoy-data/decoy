@@ -50,6 +50,11 @@ def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | No
     if not isinstance(table, str):
         return None
     names = {"table": name_slot(table)}
+    if code in (
+        str(reasons.runtime.FIXED_WIDTH_PARSE_ERROR),
+        str(reasons.runtime.FIXED_WIDTH_RECORD_OVERLONG),
+    ):
+        return _fixed_width(exc, names, code == str(reasons.runtime.FIXED_WIDTH_RECORD_OVERLONG))
     if code == str(reasons.config.SOURCE_FILE_UNDECLARED_COLUMN):
         return _no_rule(raw, base_dir, table)
     if code == str(reasons.config.SOURCE_FILE_DECLARED_COLUMN_MISSING):
@@ -64,6 +69,59 @@ def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | No
             )
         )
     return None
+
+
+def _fixed_width(exc: Exception, names: dict[str, Any], overlong: bool) -> "SafeText | None":
+    """Where a fixed-width line stops matching its layout: the engine's position facts."""
+    from decoy_engine.safe_output import SafeText
+
+    line, column = getattr(exc, "line", None), getattr(exc, "column", None)
+    expected = getattr(exc, "expected_length", None)
+    found = getattr(exc, "found_length", None)
+    if line is None:
+        return None
+    counts = {"line": count_slot(line)}
+    if expected is not None and found is not None:  # a wrong length: no one column is at fault
+        counts |= {"expected": count_slot(expected), "found": count_slot(found)}
+        return _typed(_overlong(names, counts) if overlong else _short(names, counts))
+    if column is None:
+        return _typed(
+            SafeText.literal_template(
+                "Table '{table}', line {line}: the line cannot be read as the layout describes it.",
+                names=names,
+                counts=counts,
+            )
+        )
+    return _typed(
+        SafeText.literal_template(
+            "Table '{table}', line {line}, column '{column}': the value cannot be read as the "
+            "column's type. Check the value and the `type` in `layout`.",
+            names={**names, "column": name_slot(column)},
+            counts=counts,
+        )
+    )
+
+
+def _overlong(names: dict[str, Any], counts: dict[str, Any]) -> object:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.literal_template(
+        "Table '{table}', line {line}: the line has {found} characters and the layout allows "
+        "{expected}. Remove the extra characters, or correct the widths in `layout`.",
+        names=names,
+        counts=counts,
+    )
+
+
+def _short(names: dict[str, Any], counts: dict[str, Any]) -> object:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.literal_template(
+        "Table '{table}', line {line}: the line has {found} characters and the layout needs "
+        "{expected}. Add the missing characters, or correct the widths in `layout`.",
+        names=names,
+        counts=counts,
+    )
 
 
 def _typed(text: object) -> "SafeText":

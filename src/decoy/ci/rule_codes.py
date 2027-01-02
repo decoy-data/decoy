@@ -149,6 +149,7 @@ _PYDANTIC_ERROR_TYPES: frozenset[str] = frozenset(
         "no_such_attribute",
         "none_required",
         "ordered_dict_type",
+        "recursion_depth_exceeded",
         "recursion_loop",
         "set_item_not_hashable",
         "set_type",
@@ -212,7 +213,7 @@ def _engine_registry_codes() -> frozenset[str]:
     return _codes_from_registry(reasons.manifest()["entries"])
 
 
-# Literal codes the engine emits outside the registry (sources at engine v0.28.36). The test
+# Literal codes the engine emits outside the registry (sources at engine v0.28.37). The test
 # holds this set equal to what an AST scan of the installed engine finds minus the registry.
 _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
     {

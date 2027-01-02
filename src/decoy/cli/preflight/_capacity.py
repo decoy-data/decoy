@@ -148,6 +148,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
     from decoy_engine import (
         CapacityVerdict,
         ExecutionError,
+        FixedWidthParseError,
         PipelineValidationError,
         PlanCompileError,
         parse_pipeline_config,
@@ -186,15 +187,16 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
             code=exc.code,
         )
         return
-    except PipelineValidationError as exc:
-        # The engine's one declared-column check, with the code `decoy run` gives.
+    except (PipelineValidationError, FixedWidthParseError) as exc:
+        # The engine's one declared-column check, and a file its reader cannot take apart, with
+        # the code `decoy run` gives.
         line = source_line(exc, raw, config_path.parent, _refused_source(raw))
         if line is None:
             raise
         acc.add_fail(
             name="source.declared_columns",
             message=line,
-            location=config_place(exc.path, raw).location,
+            location=config_place(getattr(exc, "path", None), raw).location,
             code=exc.code,
         )
         return

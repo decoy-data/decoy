@@ -256,6 +256,18 @@ def _group_value_empty_message(table: object, column: object, detail: Mapping[st
     )
 
 
+def _orphan_message(detail: Mapping[str, Any]) -> str:
+    """`orphan_fk`: how many child rows have no parent, and what the run did with their keys."""
+    rows, note = detail.get("orphan_rows"), detail.get("note")
+    subject = "1 row" if rows == 1 else f"{rows} rows"
+    verb = "has" if rows == 1 else "have"
+    text = (
+        f"{subject} in table {detail.get('child_table')} {verb} a {detail.get('child_columns')} "
+        f"with no matching {detail.get('parent_columns')} in table {detail.get('parent_table')}"
+    )
+    return f"{text}: {note}." if note else f"{text}."
+
+
 def _zip_unreadable_message(table: object, column: object, detail: Mapping[str, Any]) -> str:
     """`geo_generalize_zip_unreadable`: how many cells are not a ZIP code, never which values."""
     rows = detail.get("rows")
@@ -282,6 +294,7 @@ def warning_record(
         GENERATION_CONDITION_PARENT_UNSEEN,
         GENERATION_FIDELITY_BELOW_THRESHOLD,
         GEO_GENERALIZE_ZIP_UNREADABLE,
+        ORPHAN_FK,
         SEED_IGNORED_WITH_MASTER_KEY,
     )
 
@@ -300,6 +313,8 @@ def warning_record(
             message = _group_value_empty_message(table, column, detail)
         elif code_ == GEO_GENERALIZE_ZIP_UNREADABLE:
             message = _zip_unreadable_message(table, column, detail)
+        elif code_ == ORPHAN_FK:
+            message = _orphan_message(detail)
         else:
             message = _generic_message(code_, table, column, detail)
     return {"code": code_, "table": table, "column": column, "message": message, "detail": detail}
