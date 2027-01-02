@@ -105,7 +105,7 @@ def unreadable_text(source: object) -> SafeText:
 def _named_refusal(exc: BaseException) -> str | None:
     """The engine's code when `exc` refuses the content of the file by one, else None."""
     from decoy_engine import PipelineValidationError
-    from decoy_engine.reasons import config
+    from decoy_engine.reasons import config, runtime
 
     named = (
         config.SOURCE_FILE_COLUMN_COUNT_MISMATCH,
@@ -115,6 +115,7 @@ def _named_refusal(exc: BaseException) -> str | None:
         config.SOURCE_FILE_NOT_UTF8,
         config.SOURCE_FILE_NUL_BYTE,
         config.SOURCE_FILE_UNTERMINATED_QUOTE,
+        runtime.CSV_MALFORMED,
     )
     if isinstance(exc, PipelineValidationError) and exc.code in {str(code) for code in named}:
         return str(exc.code)
@@ -126,14 +127,14 @@ def unreadable_error(source: object, cause: BaseException) -> FitSourceError:
     summary when the content of the file is the reason, and no text of `cause` in any case."""
     from decoy_engine.safe_output import SafeText
 
-    from decoy.cli.gate import source_file_refusal
+    from decoy.cli.gate import refusal_summary, source_file_refusal
 
     code = _named_refusal(cause)
     if code is None:
         return FitSourceError(unreadable_text(source))
     text = SafeText.literal_template(
         "{unreadable} {reason}",
-        texts={"unreadable": unreadable_text(source), "reason": failure_text(cause)},
+        texts={"unreadable": unreadable_text(source), "reason": refusal_summary(cause)},
     )
     return FitSourceError(cast("SafeText", text), code, read_line=source_file_refusal(cause))
 

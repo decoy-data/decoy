@@ -3,13 +3,15 @@
     python scripts/release/engine_lock_check.py --engine-repo ../decoy-engine
     python scripts/release/engine_lock_check.py --engine-lock path/to/uv.lock
 
-Compares every runtime lock in `packaging_tools/locks` with the engine's `uv.lock`, by default the
+Compares the runtime lock of every supported target with the engine's `uv.lock`, by default the
 one at the tag of the engine version `pyproject.toml` pins. Run it at every engine pin move and
 every dependency move. A package in both must have the same version, unless
 `engine_lock_exceptions.toml` names the two versions and why they differ.
 
+A step of the release runbook, not of CI: CI has no engine checkout.
+
 Exit 0: the locks agree. 1: they differ, or an exception no longer applies. 2: a file or the tag
-could not be read.
+could not be read, or a target has no lock.
 """
 
 from __future__ import annotations
@@ -23,8 +25,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import _rel_inputs  # noqa: E402  (the release's own lock and tag readers)
+
+from decoy.distribution.targets import SUPPORTED_TARGETS  # noqa: E402
+
 EXCEPTIONS = Path(__file__).with_name("engine_lock_exceptions.toml")
-_PIN = re.compile(r"^([A-Za-z0-9_.\-]+)==([^\s\\;]+)", re.MULTILINE)
 
 
 class Unreadable(Exception):
@@ -35,12 +42,15 @@ def _canonical(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def shipped(locks: Sequence[Path]) -> dict[str, set[str]]:
-    """The versions the runtime locks install, by package."""
+def shipped(directory: Path) -> dict[str, set[str]]:
+    """The versions the runtime locks of the supported targets install, by package."""
     found: dict[str, set[str]] = {}
-    for lock in locks:
-        for name, version in _PIN.findall(lock.read_text(encoding="utf-8")):
-            found.setdefault(_canonical(name), set()).add(version)
+    for target in SUPPORTED_TARGETS:
+        lock = directory / f"runtime-{target}.lock"
+        if not lock.is_file():
+            raise Unreadable(f"{lock.name} is missing")
+        for name, (version, _) in _rel_inputs.parse_lock(lock.read_text(encoding="utf-8")).items():
+            found.setdefault(name, set()).add(str(version))
     if not found:
         raise Unreadable("the runtime locks pin nothing")
     return found
@@ -81,12 +91,6 @@ def _shown(versions: set[str]) -> str:
     return "/".join(sorted(versions))
 
 
-def _engine_tag() -> str:
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    [pin] = [d for d in project["dependencies"] if d.startswith("decoy-engine==")]
-    return "v" + pin.partition("==")[2]
-
-
 def _at_tag(repo: Path, ref: str) -> str:
     done = subprocess.run(
         ["git", "-C", str(repo), "show", f"{ref}:uv.lock"],
@@ -112,11 +116,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.engine_lock:
             text = args.engine_lock.read_text(encoding="utf-8")
         else:
-            text = _at_tag(args.engine_repo, args.ref or _engine_tag())
-        cli = shipped(sorted(args.locks.glob("runtime-*.lock")))
+            text = _at_tag(
+                args.engine_repo, args.ref or _rel_inputs.engine_tag(ROOT / "pyproject.toml")
+            )
+        cli = shipped(args.locks)
         listed = tomllib.loads(args.exceptions.read_text(encoding="utf-8")).get("exception", [])
         found = problems(cli, tested(text), listed)
-    except (Unreadable, OSError, tomllib.TOMLDecodeError) as error:
+    except (Unreadable, OSError, ValueError, _rel_inputs.StepFailed) as error:
         print(f"engine lock check: {error}", file=sys.stderr)
         return 2
     for line in found:

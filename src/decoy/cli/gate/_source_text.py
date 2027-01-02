@@ -43,24 +43,18 @@ def source_file_text(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "Sa
 
 def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | None":
     """What to do, for the codes this module answers."""
-    from decoy_engine import PipelineValidationError, reasons
+    from decoy_engine import reasons
     from decoy_engine.safe_output import SafeText
 
     code, table = str(getattr(exc, "code", "")), getattr(exc, "table", None)
     if not isinstance(table, str):
         return None
     names = {"table": name_slot(table)}
-    if code == str(reasons.runtime.CSV_MALFORMED) and isinstance(exc, PipelineValidationError):
-        # The headed reader's one use of this code: a file that begins with two marks.
-        return _typed(
-            SafeText.literal_template(
-                "Table '{table}': the source file starts with two byte order marks. Save it "
-                "again as UTF-8.",
-                names=names,
-            )
-        )
-    if code == str(reasons.runtime.FIXED_WIDTH_PARSE_ERROR):
-        return _fixed_width(exc, names)
+    if code in (
+        str(reasons.runtime.FIXED_WIDTH_PARSE_ERROR),
+        str(reasons.runtime.FIXED_WIDTH_RECORD_OVERLONG),
+    ):
+        return _fixed_width(exc, names, code == str(reasons.runtime.FIXED_WIDTH_RECORD_OVERLONG))
     if code == str(reasons.config.SOURCE_FILE_UNDECLARED_COLUMN):
         return _no_rule(raw, base_dir, table)
     if code == str(reasons.config.SOURCE_FILE_DECLARED_COLUMN_MISSING):
@@ -77,7 +71,7 @@ def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | No
     return None
 
 
-def _fixed_width(exc: Exception, names: dict[str, Any]) -> "SafeText | None":
+def _fixed_width(exc: Exception, names: dict[str, Any], overlong: bool) -> "SafeText | None":
     """Where a fixed-width line stops matching its layout: the engine's position facts."""
     from decoy_engine.safe_output import SafeText
 
@@ -92,7 +86,12 @@ def _fixed_width(exc: Exception, names: dict[str, Any]) -> "SafeText | None":
         return _typed(
             SafeText.literal_template(
                 "Table '{table}', line {line}: the line has {found} characters and the layout "
-                "needs {expected}.",
+                "allows {expected}. Remove the extra characters, or correct the widths in "
+                "`layout`."
+                if overlong
+                else "Table '{table}', line {line}: the line has {found} characters and the "
+                "layout needs {expected}. Add the missing characters, or correct the widths in "
+                "`layout`.",
                 names=names,
                 counts=counts,
             )

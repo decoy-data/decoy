@@ -55,7 +55,7 @@ output.
 | Code | What to do |
 |---|---|
 | `csv_malformed` | The file cannot be read as CSV. If it starts with two byte order marks, save it again as UTF-8. |
-| `source_file.column_count_mismatch` | A record has more fields than the header, or fewer. With more: put quotes around a value that holds a comma, or name every column in the header. With fewer: a cell may be missing in the middle of the row, and a row that leaves out empty cells at its end needs its commas (`2,bob@example.test,`). |
+| `source_file.column_count_mismatch` | A record has more fields than the header, or fewer. With more: extra fields that are all empty are accepted; otherwise put quotes around a value that holds a comma, or name every column in the header. With fewer: a cell may be missing in the middle of the row, and a row that leaves out empty cells at its end needs its commas (`2,bob@example.test,`). |
 | `source_file.damaged_compressed` | A compressed file is damaged or cut short, or an archive holds more than one file. Make the file again. |
 | `source_file.empty` | The file holds no data. Give it a header row and rows. |
 | `source_file.lone_cr` | A carriage return stands alone in the file. Save the file with LF or CRLF line ends. |

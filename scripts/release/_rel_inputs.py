@@ -471,7 +471,7 @@ def fetch_ner_model(source: AssetSource, *, inputs: ReleaseInputs, dest: Path) -
 # ---------------------------------------------------------------- third-party wheels
 
 
-def _parse_lock(text: str) -> dict[str, tuple[Version, set[str]]]:
+def parse_lock(text: str) -> dict[str, tuple[Version, set[str]]]:
     """Canonical name to (version, sha256 values) for each pinned requirement of a lock."""
     wanted: dict[str, tuple[Version, set[str]]] = {}
     for raw in text.replace("\\\n", " ").splitlines():
@@ -513,7 +513,7 @@ def download_closure(
         argv += ["--platform", tag]
     if _run_tool([*argv, "--dest", str(dest)], bundled_python=bundled).returncode != 0:
         raise StepFailed("release_tool_failed")
-    wanted, seen, got = _parse_lock(text), set(), sorted(dest.iterdir())
+    wanted, seen, got = parse_lock(text), set(), sorted(dest.iterdir())
     for path in got:
         try:
             name, version, _, _ = parse_wheel_filename(path.name)

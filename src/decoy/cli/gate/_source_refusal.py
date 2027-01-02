@@ -35,9 +35,24 @@ def declared_columns_refused(code: str, source: str | None, summary: SafeText) -
     )
 
 
+def refusal_summary(exc: BaseException) -> SafeText:
+    """What a source refusal says after its code: the catalog's text, and for a file that starts
+    with two byte order marks what is wrong, which the catalog's text does not say."""
+    from decoy_engine import PipelineValidationError, reasons
+    from decoy_engine.safe_output import SafeText
+
+    # The headed reader's one use of this code as a validation error.
+    if isinstance(exc, PipelineValidationError) and str(exc.code) == str(
+        reasons.runtime.CSV_MALFORMED
+    ):
+        text = "the file starts with two byte order marks; save it again as UTF-8"
+        return cast("SafeText", SafeText.const(text))
+    return failure_text(exc)
+
+
 def source_file_refusal(exc: BaseException, source: str | None = None) -> SafeText | None:
-    """The line for a read that refused a source, else None: a `source_file.*` code, or a name in
-    the file that holds a password.
+    """The line for a read that refused a source, else None: a `source_file.*` code, a file that
+    starts with two byte order marks, or a name in the file that holds a password.
 
     One rule for `validate` and every scan. `source` is the declared source to name, None for a
     scan: its table is named after the file that the user typed, which a refusal does not repeat."""
@@ -46,6 +61,9 @@ def source_file_refusal(exc: BaseException, source: str | None = None) -> SafeTe
     if not isinstance(exc, PipelineValidationError):
         return None
     code = str(exc.code)
-    if not code.startswith("source_file.") and code != str(reasons.config.NAME_HOLDS_PASSWORD):
+    if not code.startswith("source_file.") and code not in (
+        str(reasons.config.NAME_HOLDS_PASSWORD),
+        str(reasons.runtime.CSV_MALFORMED),
+    ):
         return None
-    return declared_columns_refused(str(exc.code), source, failure_text(exc))
+    return declared_columns_refused(str(exc.code), source, refusal_summary(exc))
