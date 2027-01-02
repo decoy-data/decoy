@@ -446,13 +446,54 @@ is read from the folder you run this in, so use the absolute path of the origina
 (tmp="$(mktemp -d)" && trap 'rm -rf "$tmp"' EXIT && curl -LsSf https://trydecoy.com/cli/install.sh -o "$tmp/install.sh" && sh "$tmp/install.sh" uninstall)
 ```
 
-This removes the install home (`~/.decoy`, or `DECOY_HOME`) and the `decoy` file inside the
-launcher directory (`~/.local/bin`, or `DECOY_BIN_DIR`). The whole install home is removed recursively. A launcher directory outside the home
-survives, minus its `decoy` file. If `DECOY_BIN_DIR` is inside `DECOY_HOME`, it goes too.
-The uninstall never edits your shell startup files. It prints each file that still holds the
-line the installer added, with the exact line to delete. The line does nothing once `~/.decoy` is
-gone: it loads `env` only if that file exists. It removes `decoy.fish` only if the installer
-wrote it and you did not change it. A PATH line you added by hand stays; remove it yourself.
+Do not run the uninstall while Decoy is running. It does not wait for a running job or an
+upgrade.
+
+The uninstall deletes only what Decoy made, entry by entry, and never the whole folder. The one
+sign that a folder holds a Decoy install is a bundle folder under `versions/` whose
+`manifest.json` is a regular file that names the bundle schema. Without one, the command says
+`no Decoy runtime in <folder>`, deletes nothing and exits 0.
+
+**What it deletes**, in this order:
+
+1. The `decoy` launcher in `DECOY_BIN_DIR` (`~/.local/bin` by default), only when it is a link to
+   exactly `<home>/current/decoy` or the script that the installer and `decoy upgrade` write for
+   this home.
+2. `~/.config/fish/conf.d/decoy.fish` and the home's `env` and `env.fish`, each only as a regular
+   file that holds the exact text the installer wrote.
+3. The regular files `trust_state.json`, `.install.lock`, `.settings.lock` and
+   `cache/update-check.json`.
+4. The staging folders `.incoming.<number>` and `.incoming.<version>.<number>` in `versions/`.
+5. The `current` link, when it points at `versions/<name>`.
+6. Each bundle folder: all its entries (this includes files you added to it), then its manifest,
+   then the folder.
+
+**What it keeps.** `settings.json` (your `decoy setup` choices) and every other file or folder,
+including a folder with the name of one of the files above and anything in `versions/`, `cache/`
+and `locks/` that is not listed. A launcher that does not match stays, and the command names it.
+The home folder itself is removed only when nothing is left in it; otherwise the command lists
+each entry that stays. The uninstall never edits your shell startup files. It prints each file
+that still holds the PATH line the installer added, with the exact line to delete. If you ran
+`decoy --install-completion`, it names the completion file (`~/.bash_completions/decoy.sh`,
+`~/.zfunc/_decoy` or `~/.config/fish/completions/decoy.fish`) and, for bash and zsh, the startup
+line that loads it. Fish loads its completion file by itself.
+
+**When it refuses.** It deletes nothing and exits 1 when `DECOY_HOME` or `DECOY_BIN_DIR` is set
+but empty (unset means the default), when either has a newline in its name, when `DECOY_BIN_DIR`
+exists and is not a folder, when `DECOY_HOME` cannot be resolved to the same folder, or when a
+Decoy install sits in a folder that is your home folder, the current folder or a folder that holds
+either of them (a link to one of these counts). In the last case the message lists the steps to
+take by hand, the same ones the uninstall would have taken, each as a command you can copy.
+
+If the uninstall stops half way, run it again. It removes a bundle folder's manifest last, so a
+second run finds the install again. If it stops after the last manifest, the empty bundle folder
+that is left does not block a new install.
+
+## Install checks before anything is laid down
+
+The installer checks these first and stops with one message, with nothing written: `HOME` is
+set, `sha256sum` or `shasum` is present, and the launcher folder (`DECOY_BIN_DIR`, or the nearest
+folder above it that exists) can be written.
 
 ## Leftover scratch after an interrupted run
 

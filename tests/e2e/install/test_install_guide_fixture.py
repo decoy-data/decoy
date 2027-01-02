@@ -334,12 +334,13 @@ def test_a_newline_in_zdotdir_or_decoy_home_changes_no_startup_file(work):
     env = _profile_env(ch, origin, "/bin/bash")
     nl_home = ch.tmp / "h\nexport KEEP=1\n"
     nl_home.mkdir()
+    (nl_home / ".install.lock").write_text("")  # the sign that an install made this folder
     env["DECOY_HOME"] = str(nl_home)
     (home / ".bashrc").write_bytes(b"export A=1\n")
     before = _snapshot(home)
-    _run_in(cwd, env, origin, _uninstall_command())
+    _run_in(cwd, env, origin, _uninstall_command(), expect=1)  # a newline path is refused
     assert _snapshot(home) == before
-    assert not nl_home.exists()
+    assert (nl_home / ".install.lock").exists()
 
 
 def test_a_trailing_newline_in_the_bin_dir_changes_no_startup_file(work):
