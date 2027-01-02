@@ -374,3 +374,48 @@ def test_malformed_layout_empty_file_exits_usage(fwf_data: Path, tmp_path: Path)
     assert any(kw in combined.lower() for kw in ("columns", "mapping", "layout")), (
         f"Expected actionable keyword in error. Got: {combined}"
     )
+
+
+# ---------------------------------------------------------------------------
+# B2b. `exact_record_width` of a layout file reaches the scan
+
+
+def _gap_fixture(tmp_path: Path, exact: object = "unset") -> tuple[Path, Path]:
+    """A file with a character in the gap between two columns, and its layout file."""
+    data = tmp_path / "gap.fwf"
+    data.write_text("M001 Alice\nM002XBob  \n", encoding="utf-8")
+    layout: dict = {
+        "columns": [
+            {"name": "member_id", "start": 0, "width": 4},
+            {"name": "first_name", "start": 5, "width": 5},
+        ]
+    }
+    if exact != "unset":
+        layout["exact_record_width"] = exact
+    path = tmp_path / "gap-layout.yaml"
+    path.write_text(yaml.dump(layout), encoding="utf-8")
+    return data, path
+
+
+def test_scan_refuses_text_in_a_gap_when_the_layout_file_leaves_the_width_unset(
+    tmp_path: Path,
+) -> None:
+    data, layout = _gap_fixture(tmp_path)
+    result = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
+    assert result.exit_code == 1, result.output
+    assert "fixed_width_outside_columns_not_blank" in result.output
+
+
+def test_scan_reads_text_in_a_gap_when_the_layout_file_says_false(tmp_path: Path) -> None:
+    data, layout = _gap_fixture(tmp_path, exact=False)
+    result = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
+    assert result.exit_code == 0, result.output
+
+
+def test_scan_takes_true_as_a_setting_and_refuses_another_value(tmp_path: Path) -> None:
+    data, layout = _gap_fixture(tmp_path, exact=True)
+    strict = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
+    assert strict.exit_code == 1, strict.output
+    data, layout = _gap_fixture(tmp_path, exact="sometimes")
+    bad = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
+    assert bad.exit_code == 2, bad.output
