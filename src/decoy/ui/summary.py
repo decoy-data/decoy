@@ -18,6 +18,7 @@ import typer
 from rich.markup import escape
 
 from decoy._display import shown, shown_namespace
+from decoy.ui._warning_facts import generic_message as _generic_message
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info, success, warn
@@ -185,23 +186,6 @@ def _fidelity_message(table: object, detail: Mapping[str, Any]) -> str:
     return text
 
 
-def _fact(value: object) -> str:
-    """A detail value for the human line. A dict or list prints its size, not its contents,
-    because some warnings carry per-row maps; `--json` keeps the full detail."""
-    if isinstance(value, (dict, list, tuple, set, frozenset)):
-        return f"<{len(value)} entries>"
-    return str(value)
-
-
-def _generic_message(code_: str, table: object, column: object, detail: Mapping[str, Any]) -> str:
-    where = ", ".join(
-        f"{label} {value}" for label, value in (("table", table), ("column", column)) if value
-    )
-    head = f"{code_} ({where})" if where else code_
-    facts = ", ".join(f"{k}={_fact(v)}" for k, v in detail.items() if k not in ("table", "column"))
-    return f"{head}: {facts}" if facts else head
-
-
 def _joint_cap_message(detail: Mapping[str, Any]) -> str:
     """`fit_joint_cells_truncated`: counts and column names only, never a kept or dropped label."""
     pair = " x ".join(_column_names(detail.get("columns")))
@@ -296,7 +280,6 @@ def warning_record(
         GEO_GENERALIZE_ZIP_UNREADABLE,
         ORPHAN_FK,
         SEED_IGNORED_WITH_MASTER_KEY,
-        TEXT_MASK_SUB_FLOOR_SPAN_HANDLED,
     )
 
     detail = dict(detail or {})
@@ -316,10 +299,6 @@ def warning_record(
             message = _zip_unreadable_message(table, column, detail)
         elif code_ == ORPHAN_FK:
             message = _orphan_message(detail)
-        elif code_ == TEXT_MASK_SUB_FLOOR_SPAN_HANDLED:
-            # `by_detector` says what each `spans.<detector>` count says, so the line shows it once.
-            shown = {k: v for k, v in detail.items() if not k.startswith("spans.")}
-            message = _generic_message(code_, table, column, shown)
         else:
             message = _generic_message(code_, table, column, detail)
     return {"code": code_, "table": table, "column": column, "message": message, "detail": detail}
