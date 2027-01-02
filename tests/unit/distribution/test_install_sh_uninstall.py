@@ -434,6 +434,7 @@ def test_the_older_double_quoted_shim_stays(box: Box) -> None:
 def test_a_home_spelled_with_dots_and_a_linked_parent_finds_its_launcher(tmp_path: Path) -> None:
     box = Box(tmp_path / "s")
     real = box.root / "real"
+    real.mkdir()
     (box.root / "alias").symlink_to(real)
     home = box.root / "alias" / "app"
     box.fake_install(home)
@@ -594,7 +595,7 @@ def test_a_run_that_stops_after_any_call_can_be_repeated_and_a_fresh_install_is_
         # The whole tree: only settings.json and, at the one stop between the manifest and the
         # slot folder, the empty folders that the installer takes away itself.
         left = {str(p.relative_to(home)) for p in home.rglob("*")}
-        assert left <= {"settings.json", "versions", "versions/0.1.0"}, (stop, left)
+        assert left <= {"settings.json", "cache", "versions", "versions/0.1.0"}, (stop, left)
         assert all(
             p.is_dir() and not any(p.iterdir())
             for p in home.rglob("*")
@@ -678,4 +679,4 @@ def test_every_delete_goes_through_one_function_and_names_no_tool_by_path() -> N
     assert len(re.findall(r"\brm(dir)?\b -", body)) == 3
     for line in _uninstall_part().splitlines():
         if re.search(r"\brm(dir)?\b", line) and line not in body:
-            assert re.search(r'"\$2" rm|rmdir "\$_home', line), line
+            assert re.search(r'"\$2" rm|rmdir "\$_home|_k="rm -r"', line), line

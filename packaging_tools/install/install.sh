@@ -431,7 +431,7 @@ name_completion() {
     case "${_c%%:*}" in
       bash) _line="source '$_f'" ;;
       zsh) _line='fpath+=~/.zfunc; autoload -Uz compinit; compinit' ;;
-      *) continue ;;
+      *) printf 'Fish loads that file by itself.\n'; continue ;;
     esac
     if grep -qxF -- "$_line" "$_rc" 2>/dev/null; then
       printf '%s still has the line that loads it. Delete this exact line (for zsh it also serves other completions):\n  %s\n' "$_rc" "$_line"
