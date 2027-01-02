@@ -31,6 +31,7 @@ from decoy.cli.run._outputs import (
 from decoy.cli.run._pre_scan import PreScanVerdictView, block_written, pre_scan_member
 from decoy.cli.run._result_file import store_record
 from decoy.cli.run._sink_policy import sink_unused_reason
+from decoy.cli.run._unmasked import unmasked_warnings
 from decoy.ui import checks as check_results
 from decoy.ui import records
 from decoy.ui.card import render_card, render_table_lines
@@ -436,6 +437,7 @@ def _all_warnings(ctx: RunContext) -> list:
             *seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
             *ctx._cli_warnings,
             *emptied_warnings(ctx),
+            *unmasked_warnings(ctx),
         ],
     )
 

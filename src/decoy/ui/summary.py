@@ -18,6 +18,8 @@ import typer
 from rich.markup import escape
 
 from decoy._display import shown, shown_namespace
+from decoy.ui._warning_facts import generic_message as _generic_message
+from decoy.ui._warning_facts import share_text
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info, success, warn
@@ -183,23 +185,6 @@ def _fidelity_message(table: object, detail: Mapping[str, Any]) -> str:
     if worst:
         text += f"; lowest: {worst[0][0]} {_score(worst[0][1])}"
     return text
-
-
-def _fact(value: object) -> str:
-    """A detail value for the human line. A dict or list prints its size, not its contents,
-    because some warnings carry per-row maps; `--json` keeps the full detail."""
-    if isinstance(value, (dict, list, tuple, set, frozenset)):
-        return f"<{len(value)} entries>"
-    return str(value)
-
-
-def _generic_message(code_: str, table: object, column: object, detail: Mapping[str, Any]) -> str:
-    where = ", ".join(
-        f"{label} {value}" for label, value in (("table", table), ("column", column)) if value
-    )
-    head = f"{code_} ({where})" if where else code_
-    facts = ", ".join(f"{k}={_fact(v)}" for k, v in detail.items() if k not in ("table", "column"))
-    return f"{head}: {facts}" if facts else head
 
 
 def _joint_cap_message(detail: Mapping[str, Any]) -> str:
@@ -602,11 +587,13 @@ def render_residual_pii(state: Any, findings: list[Any]) -> None:
         "Severity",
         "Strategy",
         "Same as source",
+        "Hit share",
         "Message",
         title="Residual PII findings",
     )
     for f in rows:
         rate = f.get("source_identity_rate")
+        share = f.get("match_rate")
         table.add_row(
             escape(str(f.get("table", "?"))),
             escape(str(f.get("column", "?"))),
@@ -614,6 +601,7 @@ def render_residual_pii(state: Any, findings: list[Any]) -> None:
             str(f.get("severity", "?")),
             escape(str(f.get("configured_strategy") or "-")),
             f"{rate:.2f}" if isinstance(rate, (int, float)) else "-",
+            share_text(share) if isinstance(share, (int, float)) else "-",
             escape(str(f.get("message", ""))),
         )
     state.console.print(table)

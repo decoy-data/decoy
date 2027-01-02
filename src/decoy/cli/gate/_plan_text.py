@@ -32,7 +32,7 @@ def plan_error_text(exc: Exception, config: object) -> SafeText:
         or _fix(getattr(exc, "code", None))
         or _spaced(aggregate_fix(exc, config))
     )
-    for part in (*_where(place, exc), fix):
+    for part in (*_where(place, exc, config), fix):
         if part is not None:
             text = cast(
                 "SafeText",
@@ -41,7 +41,7 @@ def plan_error_text(exc: Exception, config: object) -> SafeText:
     return text
 
 
-def _where(place: ConfigPlace, exc: Exception) -> tuple[SafeText | None, ...]:
+def _where(place: ConfigPlace, exc: Exception, config: object) -> tuple[SafeText | None, ...]:
     """Where the refusal is, and the second column it is about (`exc.reference`): the one that a
     condition compares, or that a table step reads."""
     from decoy_engine.safe_output import SafeText
@@ -49,6 +49,11 @@ def _where(place: ConfigPlace, exc: Exception) -> tuple[SafeText | None, ...]:
     read = getattr(exc, "reference", None)
     if not isinstance(read, str):
         return (place.where(),)
+    from decoy_engine import reasons
+
+    linked = getattr(exc, "code", None) == reasons.plan.DECLARED_TYPE_STRATEGY_INCOMPATIBLE
+    if linked and (end := _link_end(read, getattr(exc, "path", None), config)) is not None:
+        return place.where(), _link_text(*end)
     if place.column is None:
         place = replace(place, column=read)
         if place.table is not None:
@@ -56,6 +61,41 @@ def _where(place: ConfigPlace, exc: Exception) -> tuple[SafeText | None, ...]:
     names = {"column": name_slot(read)}
     reads = SafeText.literal_template(" It compares column '{column}'.", names=names)
     return place.where(), cast("SafeText", reads)
+
+
+def _link_end(reference: str, path: object, config: object) -> tuple[str, str] | None:
+    """The (table, column) that the failing child column (`path`, as the engine wrote it) is
+    declared against and that `reference` (`table.column`) names. The child is taken from the
+    declared names, not from what the display rule lets through, and the parent from the child's
+    own relationship, so a dot in any name cannot stand for another column."""
+    from decoy.cli.gate._config_rules import fk_parents
+
+    tables = config.get("tables") if isinstance(config, dict) else None
+    child = [
+        (t["name"], c["name"])
+        for t in tables or ()
+        if isinstance(t, dict) and isinstance(t.get("name"), str)
+        for c in t.get("columns") or ()
+        if isinstance(c, dict) and path == f"tables.{t['name']}.columns.{c.get('name')}"
+    ]
+    if len(child) != 1 or not isinstance(config, dict):
+        return None
+    found = [e for e in fk_parents(config).get(child[0], []) if f"{e[0]}.{e[1]}" == reference]
+    return found[0] if len(found) == 1 else None
+
+
+def _link_text(table: str, column: str) -> SafeText:
+    """The other end of a link whose two columns write the key in different ways, and the way out."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            " It is linked to column '{column}' of table '{table}'. Give both columns the same "
+            "output_format, or give neither one.",
+            names={"column": name_slot(column), "table": name_slot(table)},
+        ),
+    )
 
 
 def _type_fix(problem: str | None) -> SafeText | None:

@@ -271,3 +271,18 @@ def test_unreadable_zip_warning_is_a_sentence(rows: int, subject: str):
         f"{subject} in patients.zip {verb} not a 5 or 9 digit ZIP code and came out empty. "
         "To keep them, store the ZIP codes as text with all their digits and run again."
     )
+
+
+def test_short_span_line_shows_the_detectors_once_and_keeps_the_counts_in_json() -> None:
+    detail = {
+        "policy": "redact",
+        "spans.email": 2,
+        "spans.phone": 1,
+        "by_detector": "email=2, phone=1",
+        "total": 3,
+    }
+    record = warning_record("text_mask_sub_floor_span_handled", column="notes", detail=detail)
+    line = str(record["message"])
+    assert "by_detector=email=2, phone=1" in line and "total=3" in line
+    assert "spans." not in line
+    assert record["detail"] == detail

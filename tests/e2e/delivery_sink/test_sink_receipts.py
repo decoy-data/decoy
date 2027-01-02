@@ -30,6 +30,7 @@ from tests.e2e.delivery_sink._support import (
     runs,
     vaulted,
 )
+from tests.run_outputs import quarantine_summary
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
 
@@ -386,7 +387,7 @@ def _quarantined(rows: int):
         slot = kwargs.get("quarantine_path")
         if slot:
             Path(slot).write_bytes(b'{"row": 1}\n')
-        result.quality_metrics["quarantine"] = {"total_quarantined": rows}
+        result.quality_metrics["quarantine"] = quarantine_summary(config, rows)
         return result
 
     return wrapped

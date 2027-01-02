@@ -333,6 +333,7 @@ class RunContext:
     library_outcome: Any = field(init=False, default=None)
     _set_aside: dict[str, int] = field(init=False, default_factory=dict)  # per table
     _emptied: list[dict] = field(init=False, default_factory=list)  # per column and reason
+    _unmasked: Any = field(init=False, default=None)  # the run's `UnmaskedCounter`
     _duckdb: tuple[Any, ...] = field(init=False, default=())  # parsed once: flag or refusal
     # The library root this run resolved, once (`library_choice`); None until first asked.
     _library: Any = field(init=False, default=None)
@@ -408,6 +409,7 @@ class RunContext:
         """Whether this run failed. A failed run reports no count of emptied cells."""
         if category is not None:
             self._emptied = []
+            self._unmasked = None
         return category is not None
 
     def add_cli_warning(self, code: str, message: str, **at: str) -> None:

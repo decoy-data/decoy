@@ -54,6 +54,7 @@ class TargetSink:
         on_scratch_retained: Callable[[], None] | None = None,
         *,
         chunked: bool = False,
+        observe: Callable[[str, pa.RecordBatch], None] | None = None,
         check_keys: bool = False,
     ) -> None:
         self.gate_checks_written_keys = check_keys
@@ -65,6 +66,7 @@ class TargetSink:
         # A `--chunked` run publishes nothing for an empty source that is not a CSV, as that run
         # always did; a plain run writes the header of the empty table it would have returned.
         self._chunked = chunked
+        self._observe = observe  # told of each batch written
         self._layout = layout
         self._ledger = ledger
         self._state: Literal["open", "committed", "aborted", "planning"] = "open"
@@ -130,6 +132,8 @@ class TargetSink:
             yielded = False
             for batch in batches:
                 count += batch.num_rows
+                if self._observe is not None:
+                    self._observe(table, batch)
                 yielded = True
                 yield pa.Table.from_batches([batch], schema=schema)
             if csv_header_only and not yielded:

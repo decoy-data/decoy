@@ -116,6 +116,7 @@ def _drop(
                 Path(path).write_bytes(probe.emitted)
                 result.quality_metrics["quarantine"] = {
                     "total_quarantined": rows,
+                    "rows_by_table": {"ta": rows},
                     "output_path": path,
                 }
             if final is not None:

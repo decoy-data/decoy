@@ -54,8 +54,50 @@ The parent key needs a namespace (`in customer_identity`). A key of several colu
 with brackets on the parent side, and can name its own namespace with `in`.
 
 Most masking runs with linked tables write each table as they go and check the keys before
-anything is published; a column that is empty in every row is then text (`string`) in a Parquet
-output, and a disk that fills fails the run with nothing published.
+anything is published, and a disk that fills fails the run with nothing published. A column that is
+empty in every row is then text (`string`) in a Parquet output. If it is redacted with a number, it
+has the type of that number, `int64` or `float64`. A job that holds its tables in memory writes
+`null` for such a column.
+
+### Write both ends of a link the same way
+
+The two columns of a link write the key the same way. In a YAML pipeline, both have the same
+`output_format`, or neither has one. If only one has it, or the two differ, `decoy validate` and
+`decoy run` refuse the job and name the child column and the parent column, where their names can be shown. In this pipeline only
+`parents.day` has one (an excerpt: the sources, targets and settings are left out):
+
+```yaml
+tables:
+  - name: parents
+    columns:
+      - name: day
+        strategy: passthrough
+        logical_type: date
+        parse_format: {id: date/iso8601/v1}
+        output_format: {id: date/iso8601/v1}
+  - name: orders
+    columns:
+      - name: seen
+        strategy: passthrough
+        logical_type: date
+        parse_format: {id: date/iso8601/v1}
+relationships:
+  - parent: {table: parents, columns: [day]}
+    children:
+      - {table: orders, columns: [seen]}
+    orphan_policy: preserve
+    namespace: days
+```
+
+With this pipeline `decoy validate` exits 1:
+
+```text
+Config:
+  fail: A declared column type is incompatible with its strategy or output format. At table 'orders', column 'seen'. It is linked to column 'day' of table 'parents'. Give both columns the same output_format, or give neither one.
+```
+
+`decoy run` exits 1 with the code `declared_type_strategy_incompatible`. Add the same
+`output_format` line to `orders.seen` (or remove it from `parents.day`) and the job runs.
 
 `decoy init` reads each file it is given. When a key has one name in one file and another name in
 the next, give both columns the same namespace. Values join only when they also have the same
