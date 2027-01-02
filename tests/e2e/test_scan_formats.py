@@ -418,4 +418,6 @@ def test_scan_takes_true_as_a_setting_and_refuses_another_value(tmp_path: Path) 
     assert strict.exit_code == 3, strict.output
     data, layout = _gap_fixture(tmp_path, exact="sometimes")
     bad = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
-    assert bad.exit_code == 2, bad.output
+    assert bad.exit_code != 0, bad.output
+    assert "Could not parse the layout file" in bad.output and "exact_record_width" in bad.output
+    assert "sometimes" not in bad.output

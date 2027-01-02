@@ -278,7 +278,8 @@ def layout_unparsable(has_file: bool) -> SafeText:
     return _typed(
         SafeText.const(
             "Could not parse the layout file: it must be a mapping with a "
-            "'columns' list, each column with a string 'name' and integer 'start' and 'width'."
+            "'columns' list, each column with a string 'name' and integer 'start' and 'width'. "
+            "An 'exact_record_width', if given, is true or false."
         )
     )
 
