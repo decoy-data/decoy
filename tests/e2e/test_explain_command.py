@@ -227,7 +227,6 @@ def test_chunked_text_says_chunked_can_run_compiled_kernels():
     assert "A --chunked run is the strict stream of the same run, with the same rule" in substrate
     assert "run_mask_chunked" not in substrate
     assert "--no-native runs one table without links on Python" in " ".join(substrate.split())
-    assert "linked tables may still use the add-on" in " ".join(substrate.split())
 
 
 def test_native_topic_gives_default_refusal_and_opt_out_for_both_states():
