@@ -56,6 +56,7 @@ from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import Phrase, pipeline_argument, refuse_output_on_input, resolve_pipeline
 from decoy.cli.lang import keep_note
 from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
+from decoy.ui.strategy_entries import CONFIGURED_RULES, is_conditional, strategy_words
 from decoy.ui.summary import column_draw, column_namespace
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -441,10 +442,7 @@ def _compile_error(state, config: Path, exc: Exception, raw: object) -> None:
 def _extract_tables_info(raw: dict) -> list[dict]:
     """Extract per-table, per-column info from the raw (or validated) config dict.
 
-    Each table has a name and columns. Each column has: name, strategy, provider,
-    cardinality_mode, deterministic, draw (`by value`, `by position`, or None), namespace, vault,
-    keep (what a `keep` option means for the strategy, or None) and rationale. The rationale
-    separates a declared strategy from none; Decoy does not assign strategies.
+    A column says whether its rule is `conditional`; `rationale` is declared or none.
     """
     tables = raw.get("tables") or []
     result = []
@@ -464,6 +462,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                 {
                     "name": shown(str(col.get("name", "?"))),
                     "strategy": strategy,
+                    "conditional": is_conditional(col),
                     "provider": col.get("provider"),
                     "cardinality_mode": col.get("cardinality_mode"),
                     "deterministic": col.get("deterministic", False),
@@ -523,7 +522,7 @@ def _render_explain(state, tables_info: list[dict], plan, generation: dict | Non
         for col in table_info["columns"]:
             table.add_row(
                 col["name"],
-                col["strategy"],
+                strategy_words(col),
                 col["provider"] or "",
                 col["cardinality_mode"] or "default",
                 "yes" if col["vault"] else "no",
@@ -539,6 +538,7 @@ def _render_explain(state, tables_info: list[dict], plan, generation: dict | Non
                 line = f"  {col['name']}  {note}"
                 state.console.print(line, markup=False, highlight=False, soft_wrap=True)
         state.console.print()
+    state.console.print(CONFIGURED_RULES, markup=False, highlight=False, soft_wrap=True)
 
     if generation is not None:
         _render_generation(state, generation)

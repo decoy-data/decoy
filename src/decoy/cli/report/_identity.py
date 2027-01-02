@@ -18,6 +18,7 @@ from dataclasses import asdict
 from typing import Any, Literal
 
 from decoy.cli.gate import composite_columns, fk_parents, registered_strategies
+from decoy.ui.strategy_entries import is_conditional, strategy_words
 
 DETECTOR_ID = "source_identity"
 # What `redact` writes when the column sets no `redact_with`.
@@ -119,6 +120,13 @@ def _effective_columns(
     return out
 
 
+def _said(strategy: str, entry: Mapping[str, Any]) -> str:
+    """The strategy in words; a child key has no entry of its own, so its name is all there is."""
+    if not entry:
+        return strategy
+    return strategy_words({"strategy": strategy, "conditional": is_conditional(entry)})
+
+
 def source_identity_findings(
     source: Mapping[str, Sequence[object]],
     masked: Mapping[str, Sequence[object]],
@@ -168,10 +176,12 @@ def source_identity_findings(
             sample_match_count=same,
             message=(
                 f"{same} of {compared} non-empty output cells equal a source cell under "
-                f"strategy {strategy!r}."
+                f"strategy {_said(strategy, entry)!r}."
             ),
             source_identity_rate=same / compared,
             source_compared=True,
         )
-        findings.append(asdict(finding))
+        # A column with its own entry says whether its rule has a condition.
+        own = {"conditional": is_conditional(entry)} if entry else {}
+        findings.append(asdict(finding) | own)
     return findings

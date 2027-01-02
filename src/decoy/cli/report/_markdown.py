@@ -9,6 +9,7 @@ from typing import Any
 from decoy.cli import evidence
 from decoy.safe_url import DisplayCopy
 from decoy.ui.evidence_card import row_count_table
+from decoy.ui.strategy_entries import CONFIGURED_RULES, strategy_words
 
 
 def render_markdown(manifest: Mapping[str, Any]) -> str:
@@ -123,9 +124,9 @@ def _markdown_document(manifest: DisplayCopy) -> str:
             if not isinstance(s, dict):
                 continue
             lines.append(
-                f"| {s.get('table', '?')} | {s.get('column', '?')} | {s.get('strategy', '?')} |"
+                f"| {s.get('table', '?')} | {s.get('column', '?')} | {strategy_words(s)} |"
             )
-        lines.append("")
+        lines += ["", CONFIGURED_RULES, ""]
 
     # --- Node Timings ---
     if timings_list:
