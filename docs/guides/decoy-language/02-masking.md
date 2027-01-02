@@ -334,7 +334,7 @@ run before anything is published, and the message names the table and the line. 
 counts characters of the decoded line, not bytes. A file whose lines all have the same length in bytes but not in characters is
 refused too, because it may be laid out by byte positions. Lines of a different length from the
 first line give one warning for the table. `exact_record_width: true` also requires every line that is
-not empty to be exactly as wide as the layout, and `exact_record_width: false` turns these two checks off (it still slices by characters and refuses a line shorter than the layout). One byte order mark at the start of
+not empty to be exactly as wide as the layout, and `exact_record_width: false` turns these two checks off (it still slices by characters, skips an empty line, and refuses any other line that is shorter than the layout). One byte order mark at the start of
 the file is removed. `decoy scan --layout` reads `exact_record_width` from the layout file.
 
 The language accepts `s3` and `gcs`, but `decoy run` refuses them as a source or target in this

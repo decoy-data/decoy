@@ -8,7 +8,7 @@ from typing import Any
 from rich.markup import escape
 
 from decoy.cli.gate import consent_columns
-from decoy.cli.gen import shown_names
+from decoy.cli.gen import position_labels, shown_names
 from decoy.ui.theme import hint
 
 
@@ -24,11 +24,9 @@ class KeptValues:
     kept: list[str] = field(default_factory=list)
     consent: list[str] = field(default_factory=list)
 
-    def shown(self) -> dict[str, list[str]]:
-        return {
-            "real_values_kept": shown_names(self.kept),
-            "allow_real_categories_needed": shown_names(self.consent),
-        }
+    def as_json(self) -> dict[str, list[str]]:
+        """The names as the snapshot has them, the keys of `columns`: a program matches them."""
+        return {"real_values_kept": self.kept, "allow_real_categories_needed": self.consent}
 
 
 def kept_values(snapshot: dict[str, Any], *, dp: bool) -> KeptValues:
@@ -48,13 +46,12 @@ def print_joints_and_kept_values(state: Any, snapshot: dict[str, Any], kept: Kep
     if snapshot["joints"]:
         pairs = ", ".join("x".join(shown_names(j["columns"])) for j in snapshot["joints"])
         state.console.print(f"  joints captured: {escape(pairs)}")
-    shown = kept.shown()
-    if shown["real_values_kept"]:
-        state.console.print(
-            f"  real values kept for: {escape(', '.join(shown['real_values_kept']))}."
-        )
-    if shown["allow_real_categories_needed"]:
-        names = escape(", ".join(shown["allow_real_categories_needed"]))
+    order = list(snapshot["columns"])
+    if kept.kept:
+        listed = escape(", ".join(position_labels(kept.kept, order)))
+        state.console.print(f"  real values kept for: {listed}.")
+    if kept.consent:
+        names = escape(", ".join(position_labels(kept.consent, order)))
         state.console.print(
             f"  To generate from {names}, add `allow_real_categories: true` to the column in the "
             "config."

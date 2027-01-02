@@ -35,8 +35,8 @@ differential-privacy.
 ```
 
 `fit` treats a column as sensitive when a detector matches in it, when it looks
-like personal data, or when nearly all its values are different. It keeps no
-values of such a column. A withheld number column keeps one coarse range, so
+like personal data, or when nearly all its values are different. Without
+`--include-values` it keeps no values of such a column. A withheld number column keeps one coarse range, so
 generated amounts would spread evenly over that range (from about -1000 to 2000
 here) and would not look like the source.
 
@@ -143,7 +143,7 @@ decoy fit customers.csv --has-header --rows 100000 -o sampled.snapshot.json
 
 | Column kind | When | What is stored |
 |---|---|---|
-| numeric | Number columns | With few different values, those values and their counts. Otherwise percentiles and a range |
+| numeric | Number columns | Exact numbers with their counts when the snapshot holds an `exact_values` block (a plain fit can write one for a column with few different values). Otherwise percentiles and a range |
 | categorical | Text columns with 30 or fewer distinct values, and true/false columns | The 20 most common values with exact counts, plus one "other" count |
 | datetime | Columns named with `--parse-dates` | Date bounds and year counts |
 | freetext | Text columns with more than 30 distinct values | Text length statistics only. No content. |
@@ -191,10 +191,12 @@ counts for declared placeholder dates. A default fit can merge sparse years into
 ranges.
 
 The kept labels are real values, so a category column needs
-`allow_real_categories: true`. So does a number column whose snapshot keeps the numbers it saw. A plain fit can keep them for
-a column with few different values, but a column it flags as sensitive keeps none, and it can
-drop rare values. What counts is the list that `decoy fit` prints after its summary (and
-returns in `--json` as `real_values_kept` and `allow_real_categories_needed`); `decoy init
+`allow_real_categories: true`. So does a number column whose snapshot holds an `exact_values` block. A plain fit can write
+one for a column with few different values, but a column it flags as sensitive keeps none,
+and it can drop rare values. `decoy fit` prints two lists after its summary, and returns them in
+`--json` under the names the snapshot has: `real_values_kept` lists every column that keeps real
+values (dates and joint cells too), and `allow_real_categories_needed` lists the columns that need
+the key; `decoy init
 --preset generate` names the columns that need the key in its notice. A number column fitted as
 a range of quantiles needs nothing.
 

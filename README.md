@@ -130,7 +130,7 @@ presets are `minimal`, `hipaa`, `pci`, `gdpr` and `generate`. The file
 | `decoy convert <file>`           | Convert a pipeline between YAML and `.decoy`; the input's kind picks the direction. `-o FILE` writes the result. |
 | `decoy tokenize <path>`          | Replace each `strategy: tokenize` column with a deterministic surrogate. Record the mapping in a local vault. A mask secret is required. |
 | `decoy detokenize <path> <file>` | Reverse a tokenized file from its vault. Fails closed on a missing or wrong vault. |
-| `decoy fit <source.csv> --has-header`         | Fit a distribution snapshot of a CSV for `statistical` generate columns. Row 1 must hold the column names, so it needs `--has-header`. Sensitive columns keep no cell values. |
+| `decoy fit <source.csv> --has-header`         | Fit a distribution snapshot of a CSV for `statistical` generate columns. Row 1 must hold the column names, so it needs `--has-header`. Without `--include-values`, sensitive columns keep no cell values. |
 | `decoy scan <path>...`           | Profile source files: distributions, PII candidates, cardinality hints. A CSV needs `--has-header` or `--no-header`. |
 | `decoy report show <evidence.json>` | The post-run surface: `show`, `verify`, `fidelity`, `integrity`, `diff` and `vault` over run artifacts. |
 | `decoy ci check [manifest]`      | Run the checks in a `decoy-ci/v1` manifest and write one value-free JSON, SARIF 2.1.0 or Markdown report. |
@@ -161,13 +161,14 @@ map. Keep it off shared storage and treat it as sensitive.
 
 A generate table builds rows from column types. No source rows reach the output.
 
-`init` names the columns that hold category values from your CSV, and `decoy run` refuses them
-until you decide: with `allow_real_categories: true` the output may repeat those values. You can
+`init` names the columns that hold real values from your CSV (category labels and exact numbers),
+and `decoy run` refuses them until you decide: with `allow_real_categories: true` the output may
+repeat those values. You can
 change the column's type instead.
 
 ```console
 $ decoy init source.csv --preset generate --has-header -o pipeline.yaml   # fit the CSV, write config + snapshot
-# If init names columns that hold category values: add `allow_real_categories: true` to each in pipeline.yaml.
+# If init names columns that hold real values (labels or exact numbers): add `allow_real_categories: true` to each in pipeline.yaml.
 $ decoy run pipeline.yaml --rows 5                            # preview a few rows, writes nothing
 $ decoy run pipeline.yaml --out-dir output                    # generate and write the files to output/
 $ decoy report fidelity source.csv output/source.synthetic.csv --generate   # score the output

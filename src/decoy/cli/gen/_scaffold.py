@@ -81,9 +81,9 @@ def placeholder_notice(columns: list[str]) -> str:
     )
 
 
-def consent_labels(columns: Sequence[str], order: Sequence[str]) -> list[str]:
-    """The columns that need consent as a notice and `--json` name them: through the display rule,
-    and by position in the file (`#2`) where a name cannot be shown."""
+def position_labels(columns: Sequence[str], order: Sequence[str]) -> list[str]:
+    """Column names for people: through the display rule, and by position in the file (`#2`)
+    where a name cannot be shown. `order` is the file's columns."""
     shown = shown_names(columns)
     return [
         f"#{order.index(name) + 1}" if label == WITHHELD else label
@@ -259,7 +259,7 @@ def scaffold_generate(
     consenting = consent_columns(
         fitted.snapshot, [n for n in fitted_names if n not in withheld_names]
     )
-    opt_in = consent_labels(consenting, fitted_names)
+    opt_in = position_labels(consenting, fitted_names)
     try:
         layout.config.parent.mkdir(parents=True, exist_ok=True)
         _publish_pair(

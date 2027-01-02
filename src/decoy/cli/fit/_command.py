@@ -566,8 +566,8 @@ def fit(
         }
         if epsilon is None:
             payload["value_policy"] = snapshot.get("value_policy")
-            payload["redacted_columns"] = shown_names(withheld)
-            payload.update(kept.shown())
+            payload["redacted_columns"] = withheld
+            payload.update(kept.as_json())
         if epsilon is not None:
             payload["dp"] = {"schema": snapshot["dp"]["schema"]}
             payload["omitted_column_count"] = omitted_column_count

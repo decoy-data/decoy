@@ -58,7 +58,7 @@ Examples:
     `exact_record_width` is optional. Left out, a character that is not a space outside the
     columns is refused, and so is a file whose lines have one length in bytes but not in
     characters. `true` also requires every line that is not empty to be as wide as the layout. `false` turns
-    those two checks off; it still slices by characters and refuses a line shorter than the layout.
+    those two checks off; it still slices by characters, skips an empty line, and refuses any other line that is shorter than the layout.
 
 HONESTY: PII candidates are SUGGESTIONS based on pattern matching. They
 are NOT authoritative classifications. You review each flagged field and decide

@@ -105,7 +105,7 @@ block, `allow_real_categories` itself is refused
 ### `statistical_real_numbers_not_allowed`
 
 A number column is sampling exact numbers from a plain snapshot. A plain fit can keep the numbers
-of a column with few different values; the list that `decoy fit` prints says which columns do. Either accept the disclosure
+of a column with few different values. The list `allow_real_categories_needed` that `decoy fit` prints (and returns in `--json`) says which columns need the key. Either accept the disclosure
 with `allow_real_categories: true` on that column, or use a DP snapshot together with a
 `global_settings.dp` block. The fit summary names the columns that keep real values.
 

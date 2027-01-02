@@ -568,7 +568,8 @@ def test_a_name_the_display_rule_refuses_is_not_printed_by_the_fit_lists(tmp_pat
 
     assert res.exit_code == 0, res.output
     assert "unit price" not in _flat(res.output), res.output
-    assert payload["real_values_kept"] == ["<withheld>"]
+    assert "real values kept for: #1." in _flat(res.output)  # by position, as the scaffold does
+    assert payload["real_values_kept"] == ["unit price"]  # a program matches the `columns` keys
 
 
 def test_every_column_that_needs_consent_is_named_not_only_the_first(tmp_path: Path) -> None:
@@ -623,8 +624,8 @@ def test_a_header_that_looks_like_markup_cannot_stop_fit(tmp_path: Path, flags: 
     assert "[/red]" not in text and "<withheld>" in text, text
     assert "sensitive column(s)" in text
     payload = json.loads(machine.stdout)
-    assert "[/red]" not in json.dumps(payload["redacted_columns"])
-    assert payload["redacted_columns"] == ["<withheld>"]
+    assert payload["redacted_columns"] == ["[/red]"]  # the same name as the key of `columns`
+    assert "[/red]" in payload["columns"]
 
 
 def test_a_column_name_that_cannot_be_shown_is_named_by_its_position_in_the_notice(
@@ -640,3 +641,25 @@ def test_a_column_name_that_cannot_be_shown_is_named_by_its_position_in_the_noti
     payload = json.loads(res.stdout)
     assert payload["opt_in_columns"] == ["#2"], payload
     assert "[/red]" not in res.output and "#2" in payload["notice"]
+
+
+def test_json_names_match_the_keys_of_columns_for_headers_that_cannot_be_shown(
+    tmp_path: Path,
+) -> None:
+    """One sensitive and one plain header that the display rule refuses: the JSON lists keep the
+    names as they are, so a program can match them with `columns`; only the text is for people."""
+    pd.DataFrame(
+        {
+            "[/red]": [f"user{i}@example.test" for i in range(120)],
+            "unit price": [1, 2, 3] * 40,
+        }
+    ).to_csv(tmp_path / "people.csv", index=False)
+
+    payload = json.loads(_fit(tmp_path, "--json").stdout)
+    text = _flat(_fit(tmp_path).output)
+
+    assert set(payload["columns"]) == {"[/red]", "unit price"}
+    assert payload["redacted_columns"] == ["[/red]"]
+    assert payload["real_values_kept"] == ["unit price"]
+    assert payload["allow_real_categories_needed"] == ["unit price"]
+    assert "[/red]" not in text and "unit price" not in text, text
