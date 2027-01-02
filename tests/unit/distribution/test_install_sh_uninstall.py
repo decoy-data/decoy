@@ -1,29 +1,33 @@
-"""`install.sh uninstall` deletes only what an install made, and refuses a folder that is not ours.
+"""`install.sh uninstall` deletes only what Decoy made, and leaves a folder that is not ours alone.
 
-No test here can delete outside its own folder, even when the script is wrong:
+Every run stays inside `tmp_path`:
 
-* `rm` and `rmdir` are two test scripts (`tests/guarded_rm.py`) first on PATH. They log each call
-  and act only on paths strictly inside the test folder. The fixture checks that the shell
-  resolves both names to them, and a test checks that install.sh never names either by path.
+* `rm` and `rmdir` are two test scripts (`tests/guarded_rm.py`) first on PATH. They log each call,
+  act only on paths strictly inside the test folder, and can be told to stop after N calls, which
+  is how an interruption is tested. The fixture checks that the shell resolves both names to them.
 * HOME, DECOY_HOME, DECOY_BIN_DIR, TMPDIR and the XDG folders all point into the test folder.
-* The refusal rule for a root, a home folder, a current folder and their parents is one shell
-  function that deletes nothing. It is called alone, with plain strings, and never with a real
-  folder of this machine.
+* The refusal rule is one shell function that deletes nothing. It is called alone, in a file of
+  its own, and only with folders made here.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from tests.guarded_rm import GuardedRm
 from tests.unit.distribution._helpers import INSTALL_SH, profile_isolation
 
+from decoy.distribution import installer
+
 SH = shutil.which("sh") or "/bin/sh"
+MANIFEST = '{"files":[],"schema_version":"cli-bundle-manifest/v1","target":"t","version":"0.1.0"}'
 
 
 class Box:
@@ -68,22 +72,28 @@ class Box:
             check=False,
         )
 
-    def fake_install(self, home: Path | None = None) -> Path:
+    def fake_install(self, home: Path | None = None, slot: str = "0.1.0") -> Path:
+        """What an install and a few runs leave, with the launcher written by the real writer."""
         home = home or self.decoy_home
-        (home / "versions" / "0.1.0").mkdir(parents=True)
-        (home / "versions" / "0.1.0" / "manifest.json").write_text("{}")
+        folder = home / "versions" / slot
+        (folder / "python" / "bin").mkdir(parents=True)
+        (folder / "python" / "bin" / "python3").write_text("#!/bin/sh\n")
+        (folder / "decoy").write_text("#!/bin/sh\n")
+        (folder / "BUNDLE_INFO.json").write_text("{}")
+        (folder / "manifest.json").write_text(MANIFEST)
         (home / "versions" / ".incoming.1").mkdir()
-        (home / "current").symlink_to("versions/0.1.0")
-        (home / "trust_state.json").write_text('{"serial": 1}')
-        (home / ".install.lock").write_text("")
+        (home / "versions" / ".incoming.1" / "half").write_text("x")
+        (home / "current").symlink_to(f"versions/{slot}")
+        for name in ("trust_state.json", ".install.lock", ".settings.lock"):
+            (home / name).write_text("{}")
         (home / "cache").mkdir()
         (home / "cache" / "update-check.json").write_text("{}")
-        (home / "locks" / "batch").mkdir(parents=True)
-        self.bin.mkdir(parents=True, exist_ok=True)
-        shim = self.bin / "decoy"
-        shim.write_text(f'#!/bin/sh\nexec {self.decoy_home.absolute()}/current/decoy "$@"\n')
-        shim.chmod(0o755)
+        self.write_launcher(home)
         return home
+
+    def write_launcher(self, home: Path) -> None:
+        with mock.patch.dict(os.environ, DECOY_BIN_DIR=str(self.bin), DECOY_HOME=str(home)):
+            installer._write_launcher_shim(home)
 
 
 @pytest.fixture
@@ -93,6 +103,10 @@ def box(tmp_path: Path) -> Box:
 
 def _tree(folder: Path) -> list[str]:
     return sorted(str(p) for p in folder.rglob("*"))
+
+
+def _files(folder: Path) -> list[Path]:
+    return [p for p in folder.rglob("*") if not p.is_dir()] if folder.exists() else []
 
 
 # ------------------------------------------------------------------ what it removes
@@ -107,11 +121,15 @@ def test_removes_what_an_install_made_and_the_folder_itself(box: Box) -> None:
     assert not box.guard.denied()
 
 
-def test_no_call_names_the_whole_folder(box: Box) -> None:
+def test_the_order_ends_with_the_slot_and_its_manifest(box: Box) -> None:
     home = box.fake_install()
     assert box.uninstall().returncode == 0
-    for call in (c for c in box.guard.calls() if c.startswith("rm ")):
-        assert not re.search(rf"\s{re.escape(str(home))}/?$", call), call
+    done = [line.split()[-1] for line in box.guard.done()]
+    slot = str(home / "versions" / "0.1.0")
+    assert done[0] == str(box.bin / "decoy")
+    assert done.index(f"{slot}/manifest.json") == done.index(slot) - 1
+    assert done.index(str(home / "current")) < done.index(f"{slot}/decoy")
+    assert done.index(f"{slot}/decoy") < done.index(f"{slot}/manifest.json")
 
 
 def test_keeps_settings_and_unknown_files_and_names_them(box: Box) -> None:
@@ -122,26 +140,38 @@ def test_keeps_settings_and_unknown_files_and_names_them(box: Box) -> None:
     assert done.returncode == 0, done.stderr
     assert sorted(p.name for p in home.iterdir()) == ["notes.txt", "settings.json"]
     assert "settings.json" in done.stderr and "notes.txt" in done.stderr
-    assert not (box.bin / "decoy").exists()
+    again = box.uninstall()  # nothing of ours is left: the repeat is quiet and deletes nothing
+    assert again.returncode == 0 and "no Decoy runtime" in again.stderr
 
 
-def test_ordinary_folder_names_keep_the_users_files(box: Box) -> None:
+def test_ordinary_names_keep_the_users_files(box: Box) -> None:
     home = box.fake_install()
     (home / "versions" / "my-notes").mkdir()
     (home / "versions" / "my-notes" / "a.txt").write_text("mine")
+    (home / "versions" / "no-manifest").mkdir()
+    (home / "versions" / "no-manifest" / "manifest.json").write_text("{}")
     (home / "cache" / "mine.db").write_text("mine")
-    (home / "locks" / "other.lock").write_text("mine")
+    (home / "locks" / "batch").mkdir(parents=True)
+    (home / "locks" / "batch" / "claim").write_text("mine")
     done = box.uninstall()
     assert done.returncode == 0, done.stderr
     assert (home / "versions" / "my-notes" / "a.txt").read_text() == "mine"
+    assert (home / "versions" / "no-manifest" / "manifest.json").read_text() == "{}"
     assert (home / "cache" / "mine.db").read_text() == "mine"
-    assert (home / "locks" / "other.lock").read_text() == "mine"
+    assert (home / "locks" / "batch" / "claim").read_text() == "mine"
     assert not (home / "versions" / "0.1.0").exists()
-    assert not (home / "locks" / "batch").exists()
     assert not (home / "cache" / "update-check.json").exists()
-    for kept in ("versions/my-notes", "cache/mine.db", "locks/other.lock"):
+    for kept in ("versions/my-notes", "versions/no-manifest", "cache/mine.db", "locks"):
         assert kept in done.stderr
-    assert not (home / "current").is_symlink()
+
+
+def test_a_folder_with_the_name_of_a_single_file_stays(box: Box) -> None:
+    home = box.fake_install()
+    (home / "trust_state.json").unlink()
+    (home / "trust_state.json").mkdir()
+    (home / "trust_state.json" / "mine").write_text("mine")
+    assert box.uninstall().returncode == 0
+    assert (home / "trust_state.json" / "mine").read_text() == "mine"
 
 
 def test_an_env_file_that_is_not_ours_stays(box: Box) -> None:
@@ -153,36 +183,55 @@ def test_an_env_file_that_is_not_ours_stays(box: Box) -> None:
     assert str(home / "env") in done.stderr
 
 
-def test_an_interrupted_uninstall_can_be_repeated(box: Box) -> None:
-    home = box.fake_install()
-    shutil.rmtree(home / "versions")  # what a first, interrupted run leaves behind
-    (home / "cache" / "update-check.json").unlink()
+# ------------------------------------------------------------------ the sign of an install
+
+
+@pytest.mark.parametrize("shape", ["missing", "empty", "generic_manifest", "old_signs"])
+def test_without_a_slot_of_ours_nothing_is_touched(box: Box, shape: str) -> None:
+    home = box.decoy_home
+    if shape != "missing":
+        home.mkdir(parents=True)
+    if shape == "generic_manifest":
+        (home / "versions" / "x").mkdir(parents=True)
+        (home / "versions" / "x" / "manifest.json").write_text("{}")
+    if shape == "old_signs":  # none of these proves an install any more
+        (home / "versions").mkdir()
+        (home / "current").symlink_to("versions/0.1.0")
+        (home / "trust_state.json").write_text("{}")
+        (home / ".install.lock").write_text("")
+    box.bin.mkdir(parents=True)
+    (box.bin / "decoy").write_text("#!/bin/sh\necho mine\n")
+    before = _tree(box.root)
     done = box.uninstall()
     assert done.returncode == 0, done.stderr
-    assert not home.exists()
-    again = box.uninstall()  # the folder is gone: a repeat is a quiet success
-    assert again.returncode == 0, again.stderr
+    assert "no Decoy runtime" in done.stderr and "Nothing was deleted" in done.stderr
+    assert _tree(box.root) == before
+    assert box.guard.calls() == []
+
+
+def test_a_manifest_that_is_a_link_is_no_sign(box: Box) -> None:
+    folder = box.decoy_home / "versions" / "x"
+    folder.mkdir(parents=True)
+    (box.root / "real.json").write_text(MANIFEST)
+    (folder / "manifest.json").symlink_to(box.root / "real.json")
+    done = box.uninstall()
+    assert "no Decoy runtime" in done.stderr and box.guard.calls() == []
+
+
+@pytest.mark.parametrize("name", ["DECOY_HOME", "DECOY_BIN_DIR"])
+def test_a_variable_that_is_set_but_empty_is_refused(box: Box, name: str) -> None:
+    box.fake_install()
+    before = _tree(box.root)
+    done = box.uninstall(**{name: ""})
+    assert done.returncode != 0 and "set but empty" in done.stderr
+    assert _tree(box.root) == before and box.guard.calls() == []
 
 
 # ------------------------------------------------------------------ what it refuses
 
 
-@pytest.mark.parametrize("which", ["empty", "no_sign"])
-def test_refuses_a_folder_with_no_sign_of_an_install(box: Box, which: str) -> None:
-    box.decoy_home.mkdir(parents=True)
-    if which == "no_sign":
-        (box.decoy_home / "precious.txt").write_text("keep")
-        (box.decoy_home / "versions").mkdir()  # pyenv has one too: not a sign
-    before = _tree(box.decoy_home)
-    done = box.uninstall()
-    assert done.returncode != 0
-    assert "refusing" in done.stderr
-    assert _tree(box.decoy_home) == before
-    assert box.guard.calls() == []
-
-
 @pytest.mark.parametrize(
-    "where", ["home", "parent_of_home", "cwd", "parent_of_cwd", "link_to_home"]
+    "where", ["home", "parent_of_home", "cwd", "parent_of_cwd", "link_to_home", "dotdot"]
 )
 def test_refuses_dangerous_targets_and_calls_neither_rm_nor_rmdir(box: Box, where: str) -> None:
     target = {
@@ -191,9 +240,12 @@ def test_refuses_dangerous_targets_and_calls_neither_rm_nor_rmdir(box: Box, wher
         "cwd": box.cwd,
         "parent_of_cwd": box.cwd.parent,
         "link_to_home": box.root / "link",
+        "dotdot": box.home / "x" / "..",
     }[where]
     if where == "link_to_home":
         target.symlink_to(box.home)
+    if where == "dotdot":
+        (box.home / "x").mkdir(parents=True)
     box.fake_install(target.resolve())
     (target.resolve() / "keepme.txt").write_text("keep")
     before = _tree(box.root)
@@ -202,39 +254,35 @@ def test_refuses_dangerous_targets_and_calls_neither_rm_nor_rmdir(box: Box, wher
     assert "refusing" in done.stderr
     assert _tree(box.root) == before
     assert box.guard.calls() == []  # on the red side this log holds the whole folder
-    assert (box.bin / "decoy").exists()
 
 
-def test_refusal_of_a_home_with_a_real_install_names_the_entries_to_remove_by_hand(
-    box: Box,
-) -> None:
-    box.fake_install(box.home)
-    (box.home / "versions" / "not-ours").mkdir()
-    (box.home / "keepme.txt").write_text("keep")
-    done = box.uninstall(DECOY_HOME=str(box.home))
+def _steps(lines: list[str], home: Path) -> list[tuple[str, str]]:
+    """(kind, path) of each step, with the home shown as H, the launcher's own step included."""
+    steps = []
+    for line in lines:
+        kind = "rmdir" if re.match(r"\s*rmdir\b", line) else "rm"
+        path = shlex.split(line.strip())[-1].replace(str(home), "H")
+        steps.append((kind, path))
+    return steps
+
+
+def test_the_advice_is_the_list_the_deletion_uses(tmp_path: Path) -> None:
+    deleting = Box(tmp_path / "a")
+    deleting.fake_install()
+    assert deleting.uninstall().returncode == 0
+    deleted = _steps(deleting.guard.done(), deleting.decoy_home)
+    deleted = [
+        s
+        for s in deleted
+        if s not in {("rmdir", "H/cache"), ("rmdir", "H/versions"), ("rmdir", "H")}
+    ]
+
+    refusing = Box(tmp_path / "b")
+    refusing.fake_install(refusing.home)
+    done = refusing.uninstall(DECOY_HOME=str(refusing.home))
     assert done.returncode != 0
-    for entry in (
-        "versions/0.1.0",
-        "versions/.incoming.1",
-        "cache/update-check.json",
-        "locks/batch",
-        "trust_state.json",
-        ".install.lock",
-        "current",
-    ):
-        assert str(box.home / entry) in done.stderr, entry
-    for entry in ("not-ours", "keepme.txt"):
-        assert entry not in done.stderr
-    assert box.guard.calls() == []
-
-
-def test_refuses_a_folder_name_with_a_trailing_newline(box: Box) -> None:
-    odd = box.root / "h\n"
-    box.fake_install(odd)
-    done = box.uninstall(DECOY_HOME=str(odd))
-    assert done.returncode != 0 and "newline" in done.stderr
-    assert (odd / ".install.lock").exists()
-    assert box.guard.calls() == []
+    advice = [line for line in done.stderr.splitlines() if re.match(r"\s+rm(dir)? '", line)]
+    assert _steps(advice, refusing.home) == deleted
 
 
 # ------------------------------------------------------------------ the refusal rule alone
@@ -248,7 +296,7 @@ def _refuse_home_source() -> str:
 def _refuse(
     tmp_path: Path, home: str, user_home: str, cwd: str
 ) -> subprocess.CompletedProcess[str]:
-    """The function alone, in a file of its own, with plain strings. It has no way to delete."""
+    """The function alone, in a file of its own. It has no way to delete."""
     script = tmp_path / "refuse_home.sh"
     script.write_text(_refuse_home_source())
     guard = GuardedRm(tmp_path / "guard", tmp_path)
@@ -267,75 +315,159 @@ def _refuse(
 def test_the_refusal_rule_is_one_function_that_cannot_delete() -> None:
     source = _refuse_home_source()
     assert re.findall(r"^\w+\(\) \{$", source, re.M) == ["refuse_home() {"]
-    assert not re.search(
-        r"\b(rm|rmdir|mv|cp|unlink|find)\b",
-        "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#")),
-    )
+    code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
+    assert not re.search(r"\b(rm|rmdir|mv|cp|unlink|find)\b", code)
+
+
+@pytest.fixture
+def places(tmp_path: Path) -> dict[str, Path]:
+    tree = {
+        "user": tmp_path / "top" / "user",
+        "work": tmp_path / "top" / "work" / "sub",
+        "other": tmp_path / "other",
+        "inner": tmp_path / "top" / "user" / "inner",
+    }
+    for folder in tree.values():
+        folder.mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tree["user"])
+    tree["link"] = tmp_path / "link"
+    tree["root"] = Path("/")
+    return tree
 
 
 @pytest.mark.parametrize(
     ("home", "why"),
     [
-        ("", "empty"),
-        ("/", "root"),
-        ("///", "root"),
-        ("/zz-h", "home folder"),
-        ("/zz-h/", "home folder"),
-        ("/zz-w/sub", "current folder"),
-        ("/zz-w/sub/", "current folder"),
-        ("/zz-w", "current folder"),
+        ("root", "holds your home"),
+        ("user", "holds your home"),
+        ("link", "holds your home"),
+        ("work", "holds your home"),
     ],
 )
-def test_the_refusal_rule_names_each_dangerous_folder(tmp_path: Path, home: str, why: str) -> None:
-    done = _refuse(tmp_path, home, "/zz-h", "/zz-w/sub")
-    assert done.returncode == 0, (home, done.stdout)
-    assert why in done.stdout
+def test_the_refusal_rule_names_each_dangerous_folder(
+    tmp_path: Path, places: dict[str, Path], home: str, why: str
+) -> None:
+    done = _refuse(tmp_path, str(places[home]), str(places["user"]), str(places["work"]))
+    assert done.returncode == 0 and why in done.stdout
 
 
-@pytest.mark.parametrize("home", ["/zz-h/.decoy", "/zz-else/decoy", "/zz-w/sub/inner", "/zz-hh"])
-def test_the_refusal_rule_lets_other_folders_pass(tmp_path: Path, home: str) -> None:
-    done = _refuse(tmp_path, home, "/zz-h", "/zz-w/sub")
+def test_the_refusal_rule_refuses_a_parent_of_home_and_of_the_current_folder(
+    tmp_path: Path, places: dict[str, Path]
+) -> None:
+    top = tmp_path / "top"
+    assert _refuse(tmp_path, str(top), str(places["user"]), str(places["other"])).returncode == 0
+    assert _refuse(tmp_path, str(top), str(places["other"]), str(places["work"])).returncode == 0
+
+
+@pytest.mark.parametrize("home", ["other", "inner"])
+def test_the_refusal_rule_lets_other_folders_pass(
+    tmp_path: Path, places: dict[str, Path], home: str
+) -> None:
+    done = _refuse(tmp_path, str(places[home]), str(places["user"]), str(places["work"]))
     assert done.returncode == 1 and done.stdout == ""
 
 
-def test_the_refusal_rule_resolves_links(tmp_path: Path) -> None:
-    (tmp_path / "user").mkdir()
-    (tmp_path / "link").symlink_to(tmp_path / "user")
-    (tmp_path / "cwd").mkdir()
-    done = _refuse(tmp_path, str(tmp_path / "link"), str(tmp_path / "user"), str(tmp_path / "cwd"))
-    assert done.returncode == 0 and "home folder" in done.stdout
-    done = _refuse(tmp_path, str(tmp_path / "user" / ".."), str(tmp_path / "user"), str(tmp_path))
-    assert done.returncode == 0
+@pytest.mark.parametrize("which", ["empty", "home_missing", "user_missing", "cwd_missing"])
+def test_the_refusal_rule_refuses_what_it_cannot_resolve(
+    tmp_path: Path, places: dict[str, Path], which: str
+) -> None:
+    args = {
+        "home": str(places["other"]),
+        "user": str(places["user"]),
+        "cwd": str(places["work"]),
+    }
+    if which == "empty":
+        args["home"] = ""
+    else:
+        args[which.split("_")[0]] = str(tmp_path / "missing")
+    done = _refuse(tmp_path, args["home"], args["user"], args["cwd"])
+    assert done.returncode == 0 and done.stdout
 
 
 # ------------------------------------------------------------------ the launcher
 
 
-def test_an_unrelated_launcher_is_kept_and_named(box: Box) -> None:
-    box.fake_install()
-    (box.bin / "decoy").write_text("#!/bin/sh\necho mine\n")
+def test_a_launcher_the_upgrade_writer_made_for_an_odd_path_is_removed(tmp_path: Path) -> None:
+    box = Box(tmp_path / "o'b")
+    home = box.home / "it's here" / ".decoy"
+    box.fake_install(home)
+    assert "'\"'\"'" in (box.bin / "decoy").read_text()  # quoted the way Python quotes it
+    done = box.uninstall(DECOY_HOME=f"{home}/")  # a trailing slash names the same folder
+    assert done.returncode == 0, done.stderr
+    assert not (box.bin / "decoy").exists() and not home.exists()
+
+
+def test_the_older_double_quoted_shim_is_removed(box: Box) -> None:
+    home = box.fake_install()
+    (box.bin / "decoy").write_text(f'#!/bin/sh\nexec "{home}/current/decoy" "$@"\n')
+    assert box.uninstall().returncode == 0
+    assert not (box.bin / "decoy").exists()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "#!/bin/sh\necho mine\n",
+        '#!/bin/sh\necho mine\nexec {home}/current/decoy "$@"\n',
+        '#!/bin/sh\nexec {home}/current/decoy "$@" --extra\n',
+        '#!/bin/sh\nexec {other}/current/decoy "$@"\n',
+        '#!/bin/sh\nexec {home}/current/decoy "$@"\n# mine\n',
+    ],
+)
+def test_a_launcher_that_is_not_a_shim_of_ours_stays_and_is_named(box: Box, text: str) -> None:
+    home = box.fake_install()
+    (box.bin / "decoy").write_text(text.format(home=home, other=box.root / "else"))
     done = box.uninstall()
     assert done.returncode == 0, done.stderr
-    assert (box.bin / "decoy").read_text() == "#!/bin/sh\necho mine\n"
+    assert (box.bin / "decoy").read_text() == text.format(home=home, other=box.root / "else")
     assert str(box.bin / "decoy") in done.stderr
 
 
-def test_a_launcher_link_into_the_home_is_removed(box: Box) -> None:
+@pytest.mark.parametrize("target", ["current", "slot", "unrelated", "other_slot"])
+def test_a_launcher_link_counts_only_into_the_home_or_one_of_its_slots(
+    box: Box, target: str
+) -> None:
     home = box.fake_install()
+    (home / "versions" / "bare").mkdir()
+    (box.root / "other").write_text("x")
     (box.bin / "decoy").unlink()
-    (box.bin / "decoy").symlink_to(home / "current" / "decoy")
+    dest = {
+        "current": home / "current" / "decoy",
+        "slot": home / "versions" / "0.1.0" / "decoy",
+        "unrelated": box.root / "other",
+        "other_slot": home / "versions" / "bare" / "decoy",
+    }[target]
+    (box.bin / "decoy").symlink_to(dest)
     assert box.uninstall().returncode == 0
-    assert not (box.bin / "decoy").is_symlink()
+    assert (box.bin / "decoy").is_symlink() == (target in ("unrelated", "other_slot"))
 
 
-def test_a_launcher_link_elsewhere_is_kept(box: Box) -> None:
+# ------------------------------------------------------------------ interruption
+
+
+def _count_calls(tmp_path: Path) -> int:
+    box = Box(tmp_path / "count")
     box.fake_install()
-    other = box.root / "other"
-    other.write_text("x")
-    (box.bin / "decoy").unlink()
-    (box.bin / "decoy").symlink_to(other)
     assert box.uninstall().returncode == 0
-    assert (box.bin / "decoy").is_symlink()
+    return len(box.guard.done())
+
+
+def test_a_run_that_stops_after_any_call_can_be_repeated(tmp_path: Path) -> None:
+    total = _count_calls(tmp_path)
+    assert total > 10
+    for stop in range(total):
+        box = Box(tmp_path / f"stop{stop}")
+        home = box.fake_install()
+        (home / "settings.json").write_text("{}")
+        box.guard.stop_after(stop)
+        box.uninstall()
+        assert "STOPPED" in "".join(box.guard.calls()) or stop >= total
+        box.guard.stop_after(None)
+        done = box.uninstall()
+        assert done.returncode == 0, (stop, done.stderr)
+        assert not (box.bin / "decoy").exists(), stop  # the launcher goes first
+        left = {p.name for p in _files(home)}
+        assert left == {"settings.json"}, (stop, left)  # nothing of ours is left behind
 
 
 # ------------------------------------------------------------------ completion left behind
@@ -357,16 +489,47 @@ def test_names_the_completion_file_and_its_startup_line(box: Box) -> None:
     assert comp.exists() and rc.read_bytes() == before
 
 
-# ------------------------------------------------------------------ how it deletes
+def test_the_completion_is_named_on_a_repeat_too(box: Box) -> None:
+    comp = box.home / ".config" / "fish" / "completions" / "decoy.fish"
+    comp.parent.mkdir(parents=True)
+    comp.write_text("# completion\n")
+    done = box.uninstall()
+    assert done.returncode == 0 and str(comp) in done.stdout + done.stderr
+    assert "by itself" in done.stdout + done.stderr
 
 
-def test_install_sh_never_names_rm_or_rmdir_by_path_and_never_empties_the_folder() -> None:
-    code = "\n".join(
-        line
-        for line in INSTALL_SH.read_text(encoding="utf-8").splitlines()
-        if not line.lstrip().startswith("#")
+# ------------------------------------------------------------------ no other way to delete
+
+
+def _uninstall_part() -> str:
+    """The helper block and the uninstall function. The startup-file code between them has its own
+    guard test (`tests/sentry/release/test_install_profile_writes.py`)."""
+    text = INSTALL_SH.read_text(encoding="utf-8")
+    block = text[
+        text.index("# --- uninstall: what may be deleted") : text.index("# --- PATH setup")
+    ]
+    start = text.index("\nuninstall() {")
+    function = text[start : text.index("\n}\n", start) + 3]
+    return "\n".join(
+        line for line in (block + function).splitlines() if not line.lstrip().startswith("#")
     )
-    assert not re.search(r"/(rm|rmdir)\b", code)
-    assert not re.search(r"\bcommand\s+(rm|rmdir)\b|\\rm\b", code)
-    assert 'rm -rf "$DECOY_HOME"' not in code
-    assert 'rmdir "$DECOY_HOME"' in code
+
+
+def test_the_uninstall_part_has_no_other_way_to_delete_move_or_empty_a_file() -> None:
+    code = _uninstall_part()
+    assert not re.search(r"\b(mv|cp|unlink|shred|truncate|tee|dd|find|ln|chmod|sed -i)\b", code)
+    assert not re.search(r"-delete|-exec", code)
+    for match in re.finditer(r"(?<![0-9&<])(>>?)\s*(\"[^\"]*\"|\S+)", code):
+        assert match.group(2) == "/dev/null", match.group(0)
+
+
+def test_every_delete_goes_through_one_function_and_names_no_tool_by_path() -> None:
+    text = INSTALL_SH.read_text(encoding="utf-8")
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    assert not re.search(r"/(rm|rmdir)\b|\bcommand\s+(rm|rmdir)\b|\\rm\b", code)
+    assert 'rm -rf "$DECOY_HOME"' not in code and 'rm -rf "$_home"' not in code
+    body = text[text.index("\nremove_owned() {") :].split("\n}\n")[0]
+    assert len(re.findall(r"\brm(dir)?\b -", body)) == 3
+    for line in _uninstall_part().splitlines():
+        if re.search(r"\brm(dir)?\b", line) and line not in body:
+            assert re.search(r'"\$2" rm|rmdir "\$_home', line), line

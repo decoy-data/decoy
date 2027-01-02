@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.guarded_rm import GuardedRm
 from tests.unit.distribution._helpers import INSTALL_SH, profile_isolation
 
 SH = shutil.which("sh") or "/bin/sh"
@@ -19,7 +20,6 @@ TOOLS = (
     "uname",
     "tar",
     "mktemp",
-    "rm",
     "mkdir",
     "find",
     "head",
@@ -55,7 +55,7 @@ def _env(tmp_path: Path, path: str) -> dict[str, str]:
 
 def _tools_without(tmp_path: Path, *missing: str) -> str:
     tools = tmp_path / "tools"
-    tools.mkdir()
+    GuardedRm(tools, tmp_path)  # the only rm and rmdir on this PATH act inside tmp_path
     for name in TOOLS:
         found = shutil.which(name)
         if found and name not in missing:
@@ -88,7 +88,7 @@ def test_a_missing_home_gets_a_clear_message(tmp_path: Path) -> None:
 def test_an_unwritable_launcher_folder_is_found_before_anything_is_laid_down(
     tmp_path: Path, shape: str
 ) -> None:
-    env = _env(tmp_path, os.environ["PATH"])
+    env = _env(tmp_path, GuardedRm(tmp_path / "guard", tmp_path).path())
     bin_dir = Path(env["DECOY_BIN_DIR"])
     if shape == "read_only_folder":
         bin_dir.mkdir()
@@ -113,3 +113,11 @@ def test_an_unwritable_launcher_folder_is_found_before_anything_is_laid_down(
     assert "offline install needs" not in done.stderr
     assert "Traceback" not in done.stderr
     assert not (tmp_path / "dh").exists()
+
+
+@pytest.mark.parametrize("name", ["DECOY_HOME", "DECOY_BIN_DIR"])
+def test_a_variable_that_is_set_but_empty_is_refused(tmp_path: Path, name: str) -> None:
+    env = _env(tmp_path, _tools_without(tmp_path))
+    env[name] = ""
+    done = _run(env, tmp_path)
+    assert done.returncode == 1 and f"{name} is set but empty" in done.stderr

@@ -22,6 +22,7 @@ ROOT = {root!r}
 LOG = {log!r}
 REAL = {real!r}
 NAME = {name!r}
+LIMIT = {limit!r}
 
 args = sys.argv[1:]
 paths = []
@@ -33,14 +34,27 @@ for arg in args:
         options_over = True
 denied = []
 for path in paths:
-    parent = os.path.realpath(os.path.dirname(os.path.abspath(path)))
-    target = os.path.join(parent, os.path.basename(path.rstrip("/")) or "/")
-    if not target.startswith(ROOT + os.sep):
+    full = path if os.path.isabs(path) else os.path.join(os.getcwd(), path)
+    full = full.rstrip("/") or "/"
+    leaf = os.path.basename(full)
+    # Resolve the folder part with its links first, so "link/../x" means what the system means.
+    parent = os.path.realpath(os.path.dirname(full))
+    target = os.path.join(parent, leaf)
+    if leaf in ("", ".", "..") or not target.startswith(ROOT + os.sep):
         denied.append(target)
+calls = open(LOG, encoding="utf-8").read().count("\\n")
+limit = None
+if os.path.exists(LIMIT):
+    limit = int(open(LIMIT, encoding="utf-8").read())
+stop = limit is not None and calls >= limit
+tag = "DENIED " if denied else "STOPPED " if stop else ""
 with open(LOG, "a", encoding="utf-8") as log:
-    log.write(("DENIED " if denied else "") + NAME + " " + " ".join(args) + "\\n")
+    log.write(tag + NAME + " " + " ".join(args) + "\\n")
 if denied:
     sys.stderr.write("guarded " + NAME + ": outside the test folder: " + " ".join(denied) + "\\n")
+    sys.exit(1)
+if stop:
+    sys.stderr.write("guarded " + NAME + ": stopped here, as if the run had been killed\\n")
     sys.exit(1)
 os.execv(REAL, [REAL] + args)
 """
@@ -66,6 +80,7 @@ class GuardedRm:
                     log=str(self.log),
                     real=real,
                     name=name,
+                    limit=str(folder / "stop_after"),
                 )
             )
             script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -73,11 +88,23 @@ class GuardedRm:
     def path(self, rest: str | None = None) -> str:
         return os.pathsep.join([str(self.folder), os.environ["PATH"] if rest is None else rest])
 
+    def stop_after(self, calls: int | None) -> None:
+        """Every call after the first `calls` fails, so a run ends there as if it were killed."""
+        limit = self.folder / "stop_after"
+        if calls is None:
+            limit.unlink(missing_ok=True)
+        else:
+            limit.write_text(str(calls))
+
     def calls(self) -> list[str]:
         return [line for line in self.log.read_text().splitlines() if line]
 
     def denied(self) -> list[str]:
         return [line for line in self.calls() if line.startswith("DENIED")]
+
+    def done(self) -> list[str]:
+        """The calls that reached the real tool."""
+        return [line for line in self.calls() if line.startswith(("rm ", "rmdir "))]
 
     def assert_first_on_path(self, env: dict[str, str]) -> None:
         """The shell that runs the script under test resolves rm and rmdir to these two."""

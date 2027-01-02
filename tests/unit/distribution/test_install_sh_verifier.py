@@ -339,7 +339,9 @@ def test_at_v10_uninstall_and_existing_install_refusal_need_no_verifier(tmp_path
         and shutil.which("ssh-keygen", path=str(tools)) is None
     )
     (tmp_path / "home" / "versions" / "0.1.0").mkdir(parents=True)
-    (tmp_path / "home" / "versions" / "0.1.0" / "manifest.json").write_text("{}")
+    (tmp_path / "home" / "versions" / "0.1.0" / "manifest.json").write_text(
+        '{"schema_version":"cli-bundle-manifest/v1"}'
+    )
     r = _run(INSTALL_SH, env)
     assert r.returncode == 1 and "refusing to overwrite an existing install" in r.stderr
     assert "cannot verify" not in r.stderr and "required tool" not in r.stderr
