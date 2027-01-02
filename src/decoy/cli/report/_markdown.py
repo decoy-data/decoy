@@ -126,9 +126,7 @@ def _markdown_document(manifest: DisplayCopy) -> str:
             lines.append(
                 f"| {s.get('table', '?')} | {s.get('column', '?')} | {strategy_words(s)} |"
             )
-        lines.append("")
-        lines.append(CONFIGURED_RULES)
-        lines.append("")
+        lines += ["", CONFIGURED_RULES, ""]
 
     # --- Node Timings ---
     if timings_list:
