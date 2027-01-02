@@ -150,7 +150,7 @@ def test_seeded_higher_count_is_red(tmp_path: Path) -> None:
     ]
 
 
-def test_seeded_consent_owner_with_the_literal_put_back_is_red(tmp_path: Path) -> None:
+def test_seeded_scaffold_with_the_literal_put_back_is_red(tmp_path: Path) -> None:
     text = (_SRC / "cli" / "gate" / "_consent.py").read_text(encoding="utf-8")
     imp = (
         "    from decoy_engine.reasons.plan import (\n"

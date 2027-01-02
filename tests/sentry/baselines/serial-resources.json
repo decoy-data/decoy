@@ -59,7 +59,7 @@
   "tests/sentry/test_engine_reason_code_copies.py::test_seeded_higher_count_is_red": {
    "reason": "Name-only match triaged in CLI-PAR S1: the test reads no clock, process memory, fixed port or rlimit; the matched names are fields, caps or fixtures."
   },
-  "tests/sentry/test_engine_reason_code_copies.py::test_seeded_consent_owner_with_the_literal_put_back_is_red": {
+  "tests/sentry/test_engine_reason_code_copies.py::test_seeded_scaffold_with_the_literal_put_back_is_red": {
    "reason": "Name-only match triaged in CLI-PAR S1: the test reads no clock, process memory, fixed port or rlimit; the matched names are fields, caps or fixtures."
   },
   "tests/sentry/test_engine_reason_code_copies.py::test_seeded_stale_and_lowered_allowlist_entries_are_red": {
