@@ -496,14 +496,94 @@ def test_a_number_column_that_keeps_real_values_is_named_and_refused_until_it_op
     assert runner.invoke(app, ["run", "p.yaml", "--rows", "5"]).exit_code == 0
 
 
+def _fit(tmp_path: Path, *extra: str):
+    return runner.invoke(
+        app,
+        [
+            "fit",
+            str(tmp_path / "people.csv"),
+            "--has-header",
+            "-o",
+            str(tmp_path / "s.json"),
+            *extra,
+        ],
+    )
+
+
 def test_fit_lists_the_columns_that_keep_real_values(tmp_path: Path) -> None:
     _few_values(tmp_path)
 
-    res = runner.invoke(
-        app, ["fit", str(tmp_path / "people.csv"), "--has-header", "-o", str(tmp_path / "s.json")]
-    )
+    res = _fit(tmp_path)
 
     assert res.exit_code == 0, res.output
     text = _flat(res.output)
-    assert "real values kept for: qty" in text and "allow_real_categories: true" in text
+    assert "real values kept for: qty." in text
+    assert "To generate from qty, add `allow_real_categories: true`" in text
     assert "age" not in text.split("real values kept for:")[1].split(".")[0]
+
+
+def test_fit_json_holds_the_same_lists_as_the_text(tmp_path: Path) -> None:
+    _few_values(tmp_path)
+
+    payload = json.loads(_fit(tmp_path, "--json").stdout)
+
+    assert payload["real_values_kept"] == ["qty"]
+    assert payload["allow_real_categories_needed"] == ["qty"]
+
+
+def test_a_column_that_only_has_joint_cells_is_listed_without_the_consent_advice(
+    tmp_path: Path,
+) -> None:
+    pd.DataFrame(
+        {"a": [20 + (i % 60) for i in range(120)], "b": [100 + (i % 45) for i in range(120)]}
+    ).to_csv(tmp_path / "people.csv", index=False)
+
+    payload = json.loads(_fit(tmp_path, "--joint", "a,b", "--json").stdout)
+
+    assert payload["real_values_kept"], payload
+    assert set(payload["real_values_kept"]) >= set(payload["allow_real_categories_needed"])
+    assert payload["allow_real_categories_needed"] == [], payload
+    text = _flat(_fit(tmp_path, "--joint", "a,b").output)
+    assert "real values kept for:" in text and "To generate from" not in text
+
+
+def test_a_name_the_display_rule_refuses_is_not_printed_by_the_fit_lists(tmp_path: Path) -> None:
+    pd.DataFrame({"unit price": [1, 2, 3] * 40, "age": [20 + (i % 60) for i in range(120)]}).to_csv(
+        tmp_path / "people.csv", index=False
+    )
+
+    res = _fit(tmp_path)
+    payload = json.loads(_fit(tmp_path, "--json").stdout)
+
+    assert res.exit_code == 0, res.output
+    assert "unit price" not in _flat(res.output), res.output
+    assert payload["real_values_kept"] == ["<withheld>"]
+
+
+def test_every_column_that_needs_consent_is_named_not_only_the_first(tmp_path: Path) -> None:
+    """The engine refuses at the first column without consent; the scaffold asks it again with
+    each one set, so the notice, the file header and `opt_in_columns` hold all of them."""
+    pd.DataFrame(
+        {
+            "city": ["Austin", "Boston", "Denver", "Eugene"] * 30,
+            "qty": [1, 2, 3] * 40,
+            "size": [10, 20, 30] * 40,
+            "age": [20 + (i % 60) for i in range(120)],
+        }
+    ).to_csv(tmp_path / "people.csv", index=False)
+
+    res = _scaffold(tmp_path, "--json")
+
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["opt_in_columns"] == ["city", "qty", "size"], payload
+    head = (tmp_path / "p.yaml").read_text(encoding="utf-8").split("\nversion:")[0]
+    assert '"city", "qty", "size"' in head
+    cfg = yaml.safe_load((tmp_path / "p.yaml").read_text(encoding="utf-8"))
+    assert not any("allow_real_categories" in c for c in cfg["tables"][0]["generate_columns"])
+    # The file is written without the consent: the reader gives it, and then the run works.
+    for column in cfg["tables"][0]["generate_columns"]:
+        if column["name"] in payload["opt_in_columns"]:
+            column["allow_real_categories"] = True
+    (tmp_path / "p.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    assert runner.invoke(app, ["run", str(tmp_path / "p.yaml"), "--rows", "5"]).exit_code == 0

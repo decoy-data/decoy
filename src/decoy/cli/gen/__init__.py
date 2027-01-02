@@ -23,7 +23,7 @@ from decoy.cli.gen._preview import (
     sample_tables,
     scale_row_counts,
 )
-from decoy.cli.gen._scaffold import scaffold_generate
+from decoy.cli.gen._scaffold import scaffold_generate, shown_names
 from decoy.cli.gen._topic import (
     RATIONALE_DECLARED,
     common_options,
@@ -54,6 +54,7 @@ __all__ = [
     "scaffold_generate",
     "scale_row_counts",
     "shown_generation",
+    "shown_names",
     "type_entries",
     "unreadable_error",
     "unreadable_text",

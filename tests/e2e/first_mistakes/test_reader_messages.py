@@ -162,5 +162,6 @@ def test_lines_of_different_length_are_one_warning_of_the_run(
     ]
     assert warning["message"] == (
         "1 line of table t differs in length from the first line, the first at line 2. "
-        "A value may have shifted into the next column."
+        "A value may have shifted into the next column: check that line against the layout, its "
+        "padding and the field boundaries."
     )

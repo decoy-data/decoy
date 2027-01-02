@@ -22,7 +22,8 @@ def _line_lengths(detail: Mapping[str, Any]) -> str:
     verb = "differs" if rows == 1 else "differ"
     return (
         f"{subject} of table {detail.get('table')} {verb} in length from the first line, the "
-        f"first at line {detail.get('first_line')}. A value may have shifted into the next column."
+        f"first at line {detail.get('first_line')}. A value may have shifted into the next column: check "
+        "that line against the layout, its padding and the field boundaries."
     )
 
 

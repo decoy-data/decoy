@@ -191,10 +191,12 @@ counts for declared placeholder dates. A default fit can merge sparse years into
 ranges.
 
 The kept labels are real values, so a category column needs
-`allow_real_categories: true`. So does a number column whose snapshot keeps the numbers it saw:
-a plain fit keeps them for a column with at most 30 different values, each on at least 10 rows.
-`decoy fit` lists the columns that keep real values after its summary, and `decoy init --preset
-generate` names them in its notice. A number column fitted as a range of quantiles needs nothing.
+`allow_real_categories: true`. So does a number column whose snapshot keeps the numbers it saw. A plain fit can keep them for
+a column with few different values, but a column it flags as sensitive keeps none, and it can
+drop rare values. What counts is the list that `decoy fit` prints after its summary (and
+returns in `--json` as `real_values_kept` and `allow_real_categories_needed`); `decoy init
+--preset generate` names the columns that need the key in its notice. A number column fitted as
+a range of quantiles needs nothing.
 
 A withheld free-text column still generates. Its snapshot entry holds length
 statistics only, so `decoy run` writes filler text of those lengths.
@@ -413,7 +415,7 @@ Measured on made-up columns:
 |---|---|---|
 | A number column with one extreme value | The extreme value is not reproduced. The rest keeps its shape: the median stayed at 100. | If a test needs an extreme case, add a made-up boundary value to a test fixture. |
 | A heavily skewed number column | The median stayed at 19 and about 3% of rows stayed above 200. The longest tail is cut: the largest value was 754 against 1,734 in the source. | Check the tail if your tests depend on it. |
-| A number column with a few fixed values (prices, ratings) | The same values come out, in about the same shares. | Nothing. |
+| A number column with a few fixed values (prices, ratings) | The same values come out, in about the same shares. The snapshot keeps them, so they are real source numbers. | Add `allow_real_categories: true` to the column, as `decoy fit` says. |
 | A number column whose values are nearly all different (amounts, ids) | Withheld: values spread evenly over a coarse range. | `--include-values` if the file may hold real data. Otherwise generate it another way. |
 | A column with blanks | The share of blanks is kept. | See [blanks](#blanks). |
 | A date column | Ordinary dates are drawn from fitted year bins within the stored bounds. Declared placeholder dates can recur at their fitted rates. A column with 66% of its dates in January came out with 8%. | Generate dates another way if month or weekday matters. |

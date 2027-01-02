@@ -60,7 +60,7 @@ def _parse_layout(layout_path: Path) -> dict:
           - name: field_name
             start: 0      # 0-indexed start position (inclusive)
             width: 10     # column width in characters
-        exact_record_width: false   # optional: true, false or left out
+        exact_record_width: false   # optional: true, false, or left out (empty is the same)
 
     Returns the layout as the engine reads it: `columns`, and `exact_record_width` when the file
     sets it to true or false.

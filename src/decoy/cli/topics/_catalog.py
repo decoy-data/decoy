@@ -348,7 +348,7 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
         ),
         "native": Topic(
             name="native",
-            summary="A default run needs the native companion; --no-native is the Python opt-out.",
+            summary="A default run needs the native companion; --no-native is the Python opt-out for one table.",
             body=(
                 "The run card's Route line names the route that ran and the backend that ran on\n"
                 "it, as the engine reports them: `<route> (<backend>)`, for example\n"
@@ -371,9 +371,10 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "                or a table masked only with passthrough/redact/truncate:\n"
                 "                those get the unified-slice speedup by default but can\n"
                 "                never satisfy --native on their own).\n"
-                "  --no-native   The explicit Python opt-out: run on the Python route. For\n"
-                "                source installs without the native companion.\n"
-                "                Internal: not covered by the stability promise.\n\n"
+                "  --no-native   Run one table without links on the Python route (linked\n"
+                "                tables may still use the add-on). For source installs\n"
+                "                without the companion. Internal: not covered by the\n"
+                "                stability promise.\n\n"
                 "A default run refuses an absent or an unusable companion (a bad build, a\n"
                 "mismatched ABI) before it reads rows. On a source install, rerun with\n"
                 "--no-native to use Python. If a managed bundle fails its companion check,\n"
@@ -384,7 +385,8 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "The signed Decoy bundle includes the matching native companion. For a\n"
                 'source install, follow "Optional native companion" in docs/install.md to\n'
                 "build it from the engine tag pinned by the CLI. You can also run on Python\n"
-                "with `decoy run CONFIG --no-native`.\n"
+                "with `decoy run CONFIG --no-native` (one table without links; linked tables may\n"
+                "still use the add-on).\n"
                 "`decoy info` and `decoy validate preflight` both report companion health\n"
                 "without running anything; preflight also reports a config-shape\n"
                 "possibility line, not a guarantee of the resolved route."
@@ -401,7 +403,9 @@ def build_topics(transforms_body: Callable[[], str]) -> dict[str, Topic]:
                 "back to pandas (see decoy explain native). A --chunked run is the\n"
                 "strict stream of the same run, with the same rule. Being admitted is not running a\n"
                 "kernel: the Route line reports what executed, `chunked (native)`,\n"
-                "`(python)` or `(mixed)` for --chunked. --no-native runs both on Python.\n"
+                "`(python)` or `(mixed)` for --chunked. --no-native runs one table without\n"
+                "links on Python, in a plain and a --chunked run; linked tables may still\n"
+                "use the add-on.\n"
                 "There is nothing to select beyond that.\n\n"
                 "The polars masking substrate was removed from the engine: it was\n"
                 "value-equal to pandas and not faster for the per-value keyed-crypto\n"

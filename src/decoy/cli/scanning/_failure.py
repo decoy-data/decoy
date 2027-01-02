@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from decoy._atomic import AtomicWriteError
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
-from decoy.cli.gate import source_file_refusal
+from decoy.cli.gate import source_file_refusal, source_line
 from decoy.cli.scanning import _scan_text
 
 if TYPE_CHECKING:
@@ -18,8 +19,14 @@ def scan_failure(exc: Exception) -> tuple[SafeText, str | None, int]:
 
     A source file that the read refused is the caller's input: it reads as `validate` says it and
     exits 1. Every other failure shows the class only, never the exception text, and exits 3."""
+    from decoy_engine import FixedWidthParseError
     from decoy_engine.profiling import ScanSourceError
 
+    if isinstance(exc, FixedWidthParseError):
+        # A line that does not match its layout is the caller's file: the same words as `validate`.
+        said = source_line(exc, {}, Path(), None)
+        if said is not None:
+            return said, _failure_code(exc), EXIT_INPUT
     refused = source_file_refusal(exc)
     if refused is not None:
         return refused, _failure_code(exc), EXIT_INPUT

@@ -7,6 +7,7 @@ from decoy.cli.gate._config_rules import (
     shown_notice_names,
     unknown_strategy_findings,
 )
+from decoy.cli.gate._consent import consent_codes
 from decoy.cli.gate._early_schema import (
     early_schema_findings,
     quarantine_findings,
@@ -68,6 +69,7 @@ __all__ = [
     "compile_warning_text",
     "composite_columns",
     "config_failure_text",
+    "consent_codes",
     "counted_warning",
     "declared_columns_refused",
     "early_schema_findings",

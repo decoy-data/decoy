@@ -72,7 +72,7 @@ def _quoted(columns: list[str]) -> str:
     return ", ".join(json.dumps(c) for c in columns)
 
 
-def _shown(columns: Sequence[str]) -> list[str]:
+def shown_names(columns: Sequence[str]) -> list[str]:
     """Column names as a notice and `--json` carry them, through the display rule. The names are
     the file's header, so one that the user also typed is not an operand."""
     return [render(name_text(owned(column))) for column in columns]
@@ -81,7 +81,7 @@ def _shown(columns: Sequence[str]) -> list[str]:
 def placeholder_notice(columns: list[str]) -> str:
     """The text for columns written as a fixed placeholder. Names only."""
     return (
-        f"the snapshot withholds the values of column(s) {_quoted(_shown(columns))}: they are "
+        f"the snapshot withholds the values of column(s) {_quoted(shown_names(columns))}: they are "
         "written as `type: constant` with the text REDACTED. Choose another generator type where "
         "you need other values (decoy explain generation)."
     )
@@ -90,7 +90,7 @@ def placeholder_notice(columns: list[str]) -> str:
 def notice_for(columns: list[str], config: Path) -> str:
     """The text for the CLI output and the YAML header. Names only, never values."""
     return (
-        f"column(s) {_quoted(_shown(columns))} hold real values from the CSV (category labels or "
+        f"column(s) {_quoted(shown_names(columns))} hold real values from the CSV (category labels or "
         f"exact numbers). {config} is written, but `decoy run` refuses it until you add "
         "`allow_real_categories: true` to those columns (the output may then repeat CSV values) "
         "or change their type (decoy explain generation)."
@@ -163,45 +163,46 @@ def build_config(
 def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     """Run the pre-run gate on the candidate config against the staged snapshot.
 
-    Returns the columns that only need the real-values opt-in (the gate's structured
-    finding: the engine's `STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED` or
-    `STATISTICAL_REAL_NUMBERS_NOT_ALLOWED`, column from its config path). Any other error raises `ScaffoldInvalid`.
+    Returns every column that needs the real-values opt-in, in file order. The engine refuses at
+    the first column without consent, so the gate is asked again with each named column set in
+    the in-memory candidate until no consent finding is left; the published file is built
+    without them. Any other error raises `ScaffoldInvalid`.
 
     The staged file is the sibling layout: it sits beside the destination, owner-only, and
     holds the exact bytes about to be published. The copy of the config the gate reads names
     it by absolute path; the published config names the snapshot relative to itself.
     """
-    from decoy_engine.reasons.plan import (
-        STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED,
-        STATISTICAL_REAL_NUMBERS_NOT_ALLOWED,
-    )
-
-    opt_in_codes = (STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED, STATISTICAL_REAL_NUMBERS_NOT_ALLOWED)
-
-    from decoy.cli.gate import GateRoute, run_gate_on_config
+    from decoy.cli.gate import GateRoute, consent_codes, run_gate_on_config
 
     candidate = staged_snapshot.parent / "pipeline.yaml"
     raw = load_pipeline(candidate, text=config_text).config
-    for column in raw["tables"][0]["generate_columns"]:
+    columns = raw["tables"][0]["generate_columns"]
+    for column in columns:
         if column["type"] == "statistical":
             column["snapshot_file"] = str(staged_snapshot)
-    result = run_gate_on_config(raw, candidate, GateRoute.PLAIN)
-    problems = [f for f in result.findings if f.severity == "error"]
     prefix = f"tables.{raw['tables'][0]['name']}.generate_columns."
-    opt_in = [
-        (f.logical_path or f.lookup_text or "").removeprefix(prefix)
-        for f in problems
-        if f.code in opt_in_codes and (f.logical_path or f.lookup_text or "").startswith(prefix)
-    ]
-    others = [
-        f
-        for f in problems
-        if f.code not in opt_in_codes
-        or not (f.logical_path or f.lookup_text or "").startswith(prefix)
-    ]
-    if others:
-        raise ScaffoldInvalid([_text.finding_text(f) for f in others])
-    return opt_in
+    consenting: list[str] = []
+    for _ in range(len(columns) + 1):
+        for column in columns:
+            if column["name"] in consenting:
+                column["allow_real_categories"] = True
+        problems = [
+            f
+            for f in run_gate_on_config(raw, candidate, GateRoute.PLAIN).findings
+            if f.severity == "error"
+        ]
+        codes = consent_codes()
+        where = {id(f): (f.logical_path or f.lookup_text or "") for f in problems}
+        consent = [f for f in problems if f.code in codes and where[id(f)].startswith(prefix)]
+        asked = [where[id(f)].removeprefix(prefix) for f in consent]
+        others = [f for f in problems if f not in consent]
+        if others:
+            raise ScaffoldInvalid([_text.finding_text(f) for f in others])
+        new = [name for name in asked if name not in consenting]
+        if not new:
+            break
+        consenting += new
+    return [c["name"] for c in columns if c["name"] in consenting]
 
 
 def _fail(
@@ -376,11 +377,14 @@ def _report(
                 "row_count": rows,
                 "column_count": len(snapshot["columns"]),
                 **(
-                    {"opt_in_columns": _shown(opt_in), "notice": notice_for(opt_in, layout.config)}
+                    {
+                        "opt_in_columns": shown_names(opt_in),
+                        "notice": notice_for(opt_in, layout.config),
+                    }
                     if opt_in
                     else {}
                 ),
-                **({"placeholder_columns": _shown(withheld)} if withheld else {}),
+                **({"placeholder_columns": shown_names(withheld)} if withheld else {}),
             },
         )
     elif state.mode is not OutputMode.quiet:

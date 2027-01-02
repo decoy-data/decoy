@@ -26,7 +26,7 @@ from decoy.cli.fit._args import (
     _parse_preserve_dates,
     _parse_rows,
 )
-from decoy.cli.fit._kept import print_joints_and_kept_values
+from decoy.cli.fit._kept import columns_line, kept_values, print_joints_and_kept_values
 from decoy.cli.fit._warnings import fit_warning_records
 from decoy.cli.gen import (
     FIT_SAMPLE_SEED,
@@ -541,6 +541,7 @@ def fit(
         if (rate := snapshot_null_fraction(entry)) is not None
     }
 
+    kept = kept_values(snapshot, dp=epsilon is not None)
     if state.mode is OutputMode.json:
         payload: dict[str, Any] = {
             "command": "fit",
@@ -559,6 +560,7 @@ def fit(
         if epsilon is None:
             payload["value_policy"] = snapshot.get("value_policy")
             payload["redacted_columns"] = withheld
+            payload.update(kept.shown())
         if epsilon is not None:
             payload["dp"] = {"schema": snapshot["dp"]["schema"]}
             payload["omitted_column_count"] = omitted_column_count
@@ -568,10 +570,7 @@ def fit(
         return
 
     state.console.print(success("OK"), code(str(out_path)))
-    kinds = ", ".join(
-        f"{n} ({e['kind']}{f', {null_rates[n]:.1%} null' if null_rates.get(n) else ''})"
-        for n, e in snapshot["columns"].items()
-    )
+    kinds = columns_line(snapshot, null_rates)
     state.console.print(f"  fitted on {rows_used:,} of {rows_total:,} rows; columns: {kinds}")
     for name in fanout_names:
         block = snapshot["columns"][name]["fanout"]
@@ -586,7 +585,7 @@ def fit(
             hint("hint:"),
             "use `distribution: fitted` on the reference column that points at the parent.",
         )
-    print_joints_and_kept_values(state, snapshot, dp=epsilon is not None)
+    print_joints_and_kept_values(state, snapshot, kept)
     if withheld:
         names = ", ".join(withheld)
         if snapshot.get("value_policy") != "raw":
