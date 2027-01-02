@@ -55,6 +55,7 @@ from decoy.cli.io._layout_errors import (
     flag_nul,
     run_id_folder,
 )
+from decoy.cli.io._pointer import is_lock_name
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 from decoy.cli.io._source_facts import protected_inputs
@@ -596,6 +597,8 @@ def result_not_replaceable(path: Path) -> bool:
     index and any other file are refused, as is anything that cannot be read. The landing comes
     from `_landing`, as the destination key does, so a link in the path is judged where it points.
     """
+    if is_lock_name(Path(path).name):
+        return True  # a name the engine keeps for its locks: never opened here
     landing = _landing(Path(path).absolute(), True)
     try:
         found = read_small_file(landing, len(RESULT_PREFIX))
