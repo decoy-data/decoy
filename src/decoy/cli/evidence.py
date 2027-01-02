@@ -96,7 +96,7 @@ from decoy.safe_url import (
     redacted_location,
     remote_location,
 )
-from decoy.ui.strategy_entries import strategy_entries
+from decoy.ui.strategy_entries import conditional_fault, strategy_entries
 
 if TYPE_CHECKING:
     from decoy_engine.records import KindSpec
@@ -420,6 +420,11 @@ def _check_fields(obj: dict[str, Any], fields: dict[str, _Rule], prefix: tuple[s
             raise malformed_error((*prefix, key), f"must be {wording}")
 
 
+def _check_conditions(manifest: dict[str, Any]) -> None:
+    if (entry := conditional_fault(manifest.get("strategies", []))) is not None:
+        raise malformed_error(("strategies", str(entry), "conditional"), "must be true or false")
+
+
 def check_manifest(manifest: Any) -> dict[str, Any]:
     """Refuse anything but a manifest of the schema above; return it typed as an object.
 
@@ -451,6 +456,7 @@ def check_manifest(manifest: Any) -> dict[str, Any]:
     for table, count in manifest.get("row_counts", {}).items():
         if not _is(count, (int,)):
             raise malformed_error(("row_counts", table), "must be an integer")
+    _check_conditions(manifest)
     return manifest
 
 

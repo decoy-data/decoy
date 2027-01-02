@@ -56,7 +56,7 @@ from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import Phrase, pipeline_argument, refuse_output_on_input, resolve_pipeline
 from decoy.cli.lang import keep_note
 from decoy.ui.output import OutputMode, emit_error, emit_json, error_context, setup_output
-from decoy.ui.strategy_entries import CONFIGURED_RULES, strategy_words
+from decoy.ui.strategy_entries import CONFIGURED_RULES, is_conditional, strategy_words
 from decoy.ui.summary import column_draw, column_namespace
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -462,7 +462,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
                 {
                     "name": shown(str(col.get("name", "?"))),
                     "strategy": strategy,
-                    "conditional": bool(col.get("when")),
+                    "conditional": is_conditional(col),
                     "provider": col.get("provider"),
                     "cardinality_mode": col.get("cardinality_mode"),
                     "deterministic": col.get("deterministic", False),
