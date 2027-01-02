@@ -596,11 +596,7 @@ def test_a_run_that_stops_after_any_call_can_be_repeated_and_a_fresh_install_is_
         # slot folder, the empty folders that the installer takes away itself.
         left = {str(p.relative_to(home)) for p in home.rglob("*")}
         assert left <= {"settings.json", "cache", "versions", "versions/0.1.0"}, (stop, left)
-        assert all(
-            p.is_dir() and not any(p.iterdir())
-            for p in home.rglob("*")
-            if p.name != "settings.json"
-        )
+        assert {p.name for p in _files(home)} == {"settings.json"}, stop  # folders only
         fresh = subprocess.run(
             [SH, str(INSTALL_SH)],
             env=dict(box.env, DECOY_LOCAL_BUNDLE=str(box.root / "missing.tar.gz")),
