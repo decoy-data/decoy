@@ -771,6 +771,8 @@ class TestFitGenerateLoop:
                             "name": "amount",
                             "type": "statistical",
                             "snapshot_file": str(snap_path),
+                            # This column keeps exact numbers: engine 0.28.39 asks for consent.
+                            "allow_real_categories": True,
                         },
                         {
                             "name": "state",
