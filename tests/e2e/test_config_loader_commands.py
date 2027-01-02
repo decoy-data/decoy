@@ -244,7 +244,7 @@ def test_a_variable_token_is_refused_before_anything_is_written(
 
 
 def test_ci_check_reports_a_variable_token_with_its_own_rule(tmp_path: Path) -> None:
-    """AT-8. Mutation: remove the code from `_CLI_GATE_CODES`."""
+    """AT-8. Mutation: remove the code from `CLI_GATE_CODES`."""
     from tests.ci_support import (
         MANIFEST_NAME,
         ci_check,
