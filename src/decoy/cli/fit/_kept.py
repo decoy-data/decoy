@@ -9,6 +9,7 @@ from rich.markup import escape
 
 from decoy.cli.gate import consent_columns
 from decoy.cli.gen import position_labels, shown_names
+from decoy.ui.output import OutputState
 from decoy.ui.theme import hint
 
 
@@ -40,7 +41,9 @@ def kept_values(snapshot: dict[str, Any], *, dp: bool) -> KeptValues:
     return KeptValues(kept, needing)
 
 
-def print_joints_and_kept_values(state: Any, snapshot: dict[str, Any], kept: KeptValues) -> None:
+def print_joints_and_kept_values(
+    state: OutputState, snapshot: dict[str, Any], kept: KeptValues
+) -> None:
     """The joint columns, and the columns that keep real values. Dates and cells of a joint are
     listed without advice: only labels and exact numbers need `allow_real_categories: true`."""
     if snapshot["joints"]:
@@ -68,7 +71,7 @@ def columns_line(snapshot: dict[str, Any], null_rates: dict[str, float]) -> str:
     return ", ".join(parts)
 
 
-def print_withheld(state: Any, snapshot: dict[str, Any], withheld: list[str]) -> None:
+def print_withheld(state: OutputState, snapshot: dict[str, Any], withheld: list[str]) -> None:
     """What a plain fit withheld: the names through the display rule, printed as plain text."""
     if not withheld or snapshot.get("value_policy") == "raw":
         return
