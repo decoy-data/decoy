@@ -197,6 +197,6 @@ def test_bad_fixed_width_field_exits_1_and_writes_nothing(tmp_path: Path, mask_s
     path.write_text(yaml.dump(cfg), encoding="utf-8")
     result = runner.invoke(app, ["run", str(path)])
     assert result.exit_code == 1, result.output
-    assert "line 1, column 'id'" in " ".join(result.output.split())
+    assert "line 1: the line has 23 characters" in " ".join(result.output.split())
     assert "example.invalid" not in result.output
     assert not (tmp_path / "o.csv").exists()
