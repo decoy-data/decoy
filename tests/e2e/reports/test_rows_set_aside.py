@@ -438,3 +438,18 @@ def test_the_run_result_counts_the_rows_among_its_warnings(
     assert counted in json.loads(Path("r.json").read_text(encoding="utf-8"))["warnings"]
     if not delivers:
         assert document["code"] and document["quarantine"] == [{"table": "t", "rows": 1}]
+
+
+def test_the_count_per_table_is_the_engines_own() -> None:
+    """The run counts nothing itself: what the engine's summary says per table is what is shown."""
+    from types import SimpleNamespace
+
+    from decoy.cli.run._outputs import rows_set_aside
+
+    def finished(quarantine: object) -> SimpleNamespace:
+        return SimpleNamespace(quality_metrics={"quarantine": quarantine}, row_errors=())
+
+    summary = {"total_quarantined": 3, "rows_by_table": {"a": 2, "b": 1}}
+    assert rows_set_aside(finished(summary)) == {"a": 2, "b": 1}
+    assert rows_set_aside(finished({"total_quarantined": 0, "rows_by_table": {}})) == {}
+    assert rows_set_aside(SimpleNamespace(quality_metrics={}, row_errors=())) == {}
