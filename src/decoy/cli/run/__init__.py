@@ -364,9 +364,9 @@ def run(
         "--no-native",
         help=(
             "Run a job of one table without links on the Python route (linked tables may "
-            "still use the native add-on). For source installs without the companion. "
-            "Internal: not covered by the stability promise. "
-            "Mutually exclusive with --native (exit 2). See: decoy explain native."
+            "still use the native add-on). For source installs without the companion. Internal: "
+            "not covered by the stability promise. Mutually exclusive with --native (exit 2). "
+            "See: decoy explain native."
         ),
     ),
     explain_plan: bool = typer.Option(
