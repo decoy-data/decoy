@@ -191,8 +191,8 @@ GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head rele
 ## Library versions
 
 The engine must be tested with the library versions that the command line ships. At every engine pin
-move and every change of a runtime lock in `packaging_tools/locks`, run this with a clone of the
-engine that has its tags:
+move and every change of a runtime lock in `packaging_tools/locks`, run this in the development
+environment with a clone of the engine that has its tags:
 
 ```
 python scripts/release/engine_lock_check.py --engine-repo ../decoy-engine
