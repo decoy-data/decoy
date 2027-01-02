@@ -32,11 +32,13 @@
       "strategies": [
         {
           "column": "id",
+          "conditional": false,
           "strategy": "hash",
           "table": "t1"
         },
         {
           "column": "code",
+          "conditional": false,
           "strategy": "redact",
           "table": "t1"
         }
@@ -231,7 +233,7 @@
     "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
     "out/orders/.LATEST.decoy-lock": "<marker>",
     "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "6f163940154d61aff7249f9a6ce72eaafaa69edb0bc5d11fa1c5381077884995",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "2b4eb639d1a19c42d250c8b06c714c33893948aa6830e38910fa5f100f8249b7",
     "out/orders/20260101T000001000000Z-00000000/t1.csv": "6931449ec43d48816f919772307af6ec84d48d061b41c4abee8af394430cfa3d",
     "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"
   }

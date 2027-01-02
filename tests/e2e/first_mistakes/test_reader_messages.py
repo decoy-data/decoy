@@ -7,9 +7,11 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from decoy.__main__ import app
 from tests.e2e.first_mistakes._jobs import DATA_MARKER, both, job, messages, redact, runner
+from tests.keyed_secret import secret_env
 
 TWO_MARKS = "the file starts with two byte order marks; save it again as UTF-8"
 
@@ -97,3 +99,69 @@ def test_a_fixed_width_line_that_is_too_long_says_where_and_how_long(
     assert messages(found) == [expected]
     assert expected in found["run text"]
     assert (found["validate exit"], found["run exit"]) == ("1", "1")
+
+
+def test_text_outside_the_columns_says_where_and_how_to_allow_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    columns = [_column("code", 0, 4), _column("email", 5, 20)]
+    data = f"0001 {DATA_MARKER:<20}\n0002X{DATA_MARKER:<20}\n"
+    found = both(tmp_path, monkeypatch, caplog, _fixed_width(columns), data=data)
+    expected = (
+        "Table 't', line 2: a character that is not a space is before the first column, between "
+        "two columns or after the last one. Fix the line, declare the field as a column in "
+        "`layout`, or set `exact_record_width: false` in `layout`. "
+        "[fixed_width_outside_columns_not_blank]"
+    )
+    assert messages(found) == [expected]
+    assert expected in found["run text"]
+    assert (found["validate exit"], found["run exit"]) == ("1", "1")
+
+
+def test_exact_record_width_false_lets_that_text_through(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _fixed_width([_column("code", 0, 4), _column("email", 5, 20)])
+    config["sources"]["t"]["layout"]["exact_record_width"] = False
+    data = f"0001 {DATA_MARKER:<20}\n0002X{DATA_MARKER:<20}\n"
+    found = both(tmp_path, monkeypatch, caplog, config, data=data)
+    assert (found["validate exit"], found["run exit"]) == ("0", "0"), found["run text"]
+
+
+def test_lines_that_look_laid_out_by_bytes_say_so_and_where(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    columns = [_column("code", 0, 4), _column("email", 4, 5)]
+    data = "0001abcde \n0002abcd\u00e9\n"  # 10 bytes in both lines, 10 and 9 characters
+    found = both(tmp_path, monkeypatch, caplog, _fixed_width(columns), data=data)
+    expected = (
+        "Table 't', line 2: every line has the same length in bytes but not in characters, so the "
+        "file may be laid out by byte positions. `start` and `width` in `layout` count "
+        "characters. Save the file with positions in characters, or set "
+        "`exact_record_width: false` in `layout`. [fixed_width_byte_positions]"
+    )
+    assert expected in found["run text"]
+    assert found["run exit"] == "1"
+
+
+def test_lines_of_different_length_are_one_warning_of_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    for name, value in secret_env().items():
+        monkeypatch.setenv(name, value)
+    config = _fixed_width([_column("code", 0, 4), _column("email", 4, 20)])
+    (tmp_path / "in.csv").write_text(f"0001{DATA_MARKER:<20}\n0002{DATA_MARKER:<20}  \n")
+    path = tmp_path / "job.yaml"
+    path.write_text(yaml.safe_dump(config, sort_keys=False))
+    result = runner.invoke(app, ["run", str(path), "--no-native", "--json"])
+    assert result.exit_code == 0, result.output
+    (warning,) = [
+        w
+        for w in json.loads(result.stdout)["warnings"]
+        if w["code"] == "fixed_width_line_lengths_differ"
+    ]
+    assert warning["message"] == (
+        "1 line of table t differs in length from the first line, the first at line 2. "
+        "A value may have shifted into the next column: check that line against the layout, its "
+        "padding and the field boundaries."
+    )

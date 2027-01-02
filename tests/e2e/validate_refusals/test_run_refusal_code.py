@@ -34,3 +34,26 @@ def test_the_refusal_names_the_code(tmp_path: Path) -> None:
     text = " ".join(result.output.split())
     assert "error: [statistical_real_categories_not_allowed] 1 error(s)" in text
     assert ".." not in text.split("first:")[1]
+
+
+def test_a_snapshot_with_malformed_stats_says_how_to_get_a_new_one(tmp_path: Path) -> None:
+    import json
+
+    (tmp_path / "num.csv").write_text("n\n" + "\n".join(str(i % 50) for i in range(500)) + "\n")
+    fit = decoy("fit", "--has-header", tmp_path / "num.csv", "--output", tmp_path / "num.json")
+    assert fit.exit_code == 0, fit.output
+    snapshot = json.loads((tmp_path / "num.json").read_text(encoding="utf-8"))
+    snapshot["columns"]["n"]["stats"] = [1, 2]
+    (tmp_path / "bad.json").write_text(json.dumps(snapshot), encoding="utf-8")
+    config = _CONFIG.replace("state", "n").replace("cat.json", "bad.json")
+    (tmp_path / "gen.yaml").write_text(config, encoding="utf-8")
+
+    refused = decoy("run", tmp_path / "gen.yaml", "--mode", "generate", "--no-native")
+
+    text = " ".join(refused.output.split())
+    assert refused.exit_code == 1, refused.output
+    assert "statistical_snapshot_schema_mismatch" in text
+    assert "Run `decoy fit` again and point `snapshot_file` at the new file" in text
+    # The advice is followed as written: a new snapshot, the config pointed at it.
+    (tmp_path / "gen.yaml").write_text(config.replace("bad.json", "num.json"), encoding="utf-8")
+    assert decoy("validate", tmp_path / "gen.yaml").exit_code == 0

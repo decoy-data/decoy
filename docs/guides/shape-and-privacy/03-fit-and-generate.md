@@ -35,8 +35,8 @@ differential-privacy.
 ```
 
 `fit` treats a column as sensitive when a detector matches in it, when it looks
-like personal data, or when nearly all its values are different. It keeps no
-values of such a column. A withheld number column keeps one coarse range, so
+like personal data, or when nearly all its values are different. Without
+`--include-values` it keeps no values of such a column. A withheld number column keeps one coarse range, so
 generated amounts would spread evenly over that range (from about -1000 to 2000
 here) and would not look like the source.
 
@@ -143,7 +143,7 @@ decoy fit customers.csv --has-header --rows 100000 -o sampled.snapshot.json
 
 | Column kind | When | What is stored |
 |---|---|---|
-| numeric | Number columns | With few different values, those values and their counts. Otherwise percentiles and a range |
+| numeric | Number columns | Exact numbers with their counts when the snapshot holds an `exact_values` block (a plain fit can write one for a column with few different values). Otherwise percentiles and a range |
 | categorical | Text columns with 30 or fewer distinct values, and true/false columns | The 20 most common values with exact counts, plus one "other" count |
 | datetime | Columns named with `--parse-dates` | Date bounds and year counts |
 | freetext | Text columns with more than 30 distinct values | Text length statistics only. No content. |
@@ -151,7 +151,7 @@ decoy fit customers.csv --has-header --rows 100000 -o sampled.snapshot.json
 
 Every column also records its null count, non-null count and distinct count. The `fit` summary adds `, N% null` after the kind of each column that has nulls, and `fit --json` carries a `null_rates` map (column to null share). Generation keeps the source null rate unless the column sets `null_probability`.
 
-**The snapshot can still be sensitive.** A default fit withholds sensitive cell
+**The snapshot can still be sensitive.** Without `--include-values`, a fit withholds sensitive cell
 values: the snapshot carries `value_policy: flagged-redacted/v2` and lists those
 columns under `redacted_columns`, and `fit` prints their names, never their
 values. Other text categories retain only eligible labels, up to the cap. With
@@ -191,7 +191,15 @@ counts for declared placeholder dates. A default fit can merge sparse years into
 ranges.
 
 The kept labels are real values, so a category column needs
-`allow_real_categories: true`.
+`allow_real_categories: true`. So does a number column whose snapshot holds an `exact_values` block. A plain fit can write
+one for a column with few different values, but a column it flags as sensitive keeps none,
+and it can drop rare values. `decoy fit` prints two lists after its summary when they have entries,
+and returns them in `--json` under the names the snapshot has: `real_values_kept` lists the columns
+that keep category labels, exact numbers, declared placeholder dates or joint cells, and
+`allow_real_categories_needed` lists the columns that need the key. The smallest and largest value
+of a raw snapshot are not part of the first list; `decoy init
+--preset generate` names the columns that need the key in its notice. A number column fitted as
+a range of quantiles needs nothing.
 
 A withheld free-text column still generates. Its snapshot entry holds length
 statistics only, so `decoy run` writes filler text of those lengths.
@@ -267,7 +275,7 @@ to a new folder under `out/gen/`.
 |---|---|
 | `snapshot_file` | Required. Path to the snapshot. |
 | `source_column` | The snapshot column to sample from. Defaults to the column's own `name`. Set it when the generated name differs from the snapshot name. |
-| `allow_real_categories: true` | Required for a category column from a plain snapshot. You are confirming that real values will appear in the output. |
+| `allow_real_categories: true` | Required for a category column, and for a number column that keeps its exact numbers, from a plain snapshot. You are confirming that real values will appear in the output. |
 | `condition_on: other_col` | Pick this column's value based on another generated column. The pair must have been fitted with `--joint`. |
 | `null_probability` | Share of rows set to blank. With a snapshot that records cell formats it replaces the fitted blank rate; it is never added on top. See [blanks](#blanks). |
 | `other_mode` | What to do with the "other" count: `redistribute` (default, spread it over the top values) or `emit` (output the placeholder `__other__`). |
@@ -410,7 +418,7 @@ Measured on made-up columns:
 |---|---|---|
 | A number column with one extreme value | The extreme value is not reproduced. The rest keeps its shape: the median stayed at 100. | If a test needs an extreme case, add a made-up boundary value to a test fixture. |
 | A heavily skewed number column | The median stayed at 19 and about 3% of rows stayed above 200. The longest tail is cut: the largest value was 754 against 1,734 in the source. | Check the tail if your tests depend on it. |
-| A number column with a few fixed values (prices, ratings) | The same values come out, in about the same shares. | Nothing. |
+| A number column with a few fixed values (prices, ratings) | The same values come out, in about the same shares. The snapshot keeps them, so they are real source numbers. | Add `allow_real_categories: true` to the column, as `decoy fit` says. |
 | A number column whose values are nearly all different (amounts, ids) | Withheld: values spread evenly over a coarse range. | `--include-values` if the file may hold real data. Otherwise generate it another way. |
 | A column with blanks | The share of blanks is kept. | See [blanks](#blanks). |
 | A date column | Ordinary dates are drawn from fitted year bins within the stored bounds. Declared placeholder dates can recur at their fitted rates. A column with 66% of its dates in January came out with 8%. | Generate dates another way if month or weekday matters. |

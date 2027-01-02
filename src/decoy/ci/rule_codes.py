@@ -191,7 +191,7 @@ def _engine_registry_codes() -> frozenset[str]:
     return _codes_from_registry(reasons.manifest()["entries"])
 
 
-# Literal codes the engine emits outside the registry (sources at engine v0.28.38). The test
+# Literal codes the engine emits outside the registry (sources at engine v0.28.39). The test
 # holds this set equal to what an AST scan of the installed engine finds minus the registry.
 _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
     {
@@ -201,6 +201,7 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "binding_pair",  # records/_payloads.py:118
         "bucket_perturb",  # execution/_strategies/_bucket_perturb.py:169
         "collision_rate",  # execution/native/_pool_quality.py:452
+        "conditional_value",  # records/_payloads.py:126
         "date_shift",  # execution/_strategies/_date_shift.py:256
         "date_shift_",  # execution/native/_route_decline_codes.py:294 (a prefix the scan reads as a code)
         "digest",  # declared_casting/_quarantine_local.py:489

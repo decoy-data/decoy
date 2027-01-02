@@ -26,6 +26,12 @@ from decoy.cli.fit._args import (
     _parse_preserve_dates,
     _parse_rows,
 )
+from decoy.cli.fit._kept import (
+    columns_line,
+    kept_values,
+    print_joints_and_kept_values,
+    print_withheld,
+)
 from decoy.cli.fit._warnings import fit_warning_records
 from decoy.cli.gen import (
     FIT_SAMPLE_SEED,
@@ -34,6 +40,7 @@ from decoy.cli.gen import (
     fit_exact_snapshot,
     parse_joint_pairs,
     read_fit_csv,
+    shown_names,
     unreadable_error,
 )
 from decoy.cli.io import Phrase, refuse_output_on_input, side_file_default
@@ -524,7 +531,8 @@ def fit(
         state.err_console.print(
             warn("warning:"),
             f"{out_path} holds real values of {len(withheld)} sensitive "
-            f"column(s): {', '.join(withheld)}. Do not share or commit it.",
+            f"column(s): {', '.join(shown_names(withheld))}. Do not share or commit it.",
+            markup=False,
         )
     if state.mode is OutputMode.default:
         for record in fit_warnings:
@@ -540,6 +548,7 @@ def fit(
         if (rate := snapshot_null_fraction(entry)) is not None
     }
 
+    kept = kept_values(snapshot, dp=epsilon is not None)
     if state.mode is OutputMode.json:
         payload: dict[str, Any] = {
             "command": "fit",
@@ -558,6 +567,7 @@ def fit(
         if epsilon is None:
             payload["value_policy"] = snapshot.get("value_policy")
             payload["redacted_columns"] = withheld
+            payload.update(kept.as_json())
         if epsilon is not None:
             payload["dp"] = {"schema": snapshot["dp"]["schema"]}
             payload["omitted_column_count"] = omitted_column_count
@@ -567,10 +577,7 @@ def fit(
         return
 
     state.console.print(success("OK"), code(str(out_path)))
-    kinds = ", ".join(
-        f"{n} ({e['kind']}{f', {null_rates[n]:.1%} null' if null_rates.get(n) else ''})"
-        for n, e in snapshot["columns"].items()
-    )
+    kinds = columns_line(snapshot, null_rates)
     state.console.print(f"  fitted on {rows_used:,} of {rows_total:,} rows; columns: {kinds}")
     for name in fanout_names:
         block = snapshot["columns"][name]["fanout"]
@@ -585,23 +592,8 @@ def fit(
             hint("hint:"),
             "use `distribution: fitted` on the reference column that points at the parent.",
         )
-    if snapshot["joints"]:
-        pairs = ", ".join("x".join(j["columns"]) for j in snapshot["joints"])
-        state.console.print(f"  joints captured: {pairs}")
-    if withheld:
-        names = ", ".join(withheld)
-        if snapshot.get("value_policy") != "raw":
-            state.console.print(
-                f"  {len(withheld)} sensitive column(s) withheld: {names} (no cell "
-                "values kept; numbers reduced to one range, dates to years)"
-            )
-            state.console.print(
-                " ",
-                hint("hint:"),
-                "to sample these as categories, re-run with --include-values (the "
-                "file then holds real data). A DP release (--epsilon) needs a "
-                "certified DP install; see decoy explain differential-privacy.",
-            )
+    print_joints_and_kept_values(state, snapshot, kept)
+    print_withheld(state, snapshot, withheld)
     if epsilon is not None:
         state.console.print(
             f"  DP release: {snapshot['dp']['schema']}, epsilon={epsilon}, delta={delta}"

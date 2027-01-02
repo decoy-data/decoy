@@ -459,3 +459,207 @@ def test_a_column_name_with_a_line_break_cannot_leave_the_header_comment(tmp_pat
     assert res.exit_code == 0, res.output
     head = (tmp_path / "p.yaml").read_text(encoding="utf-8").split("\nversion:")[0]
     assert all(line.startswith("#") or not line for line in head.splitlines())
+
+
+def _few_values(folder: Path) -> None:
+    """A number column with three values on 40 rows each: a plain fit keeps them as they are."""
+    pd.DataFrame({"qty": [1, 2, 3] * 40, "age": [20 + (i % 60) for i in range(120)]}).to_csv(
+        folder / "people.csv", index=False
+    )
+
+
+def test_a_number_column_that_keeps_real_values_is_named_and_refused_until_it_opts_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _few_values(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    res = _scaffold(tmp_path, "--json")
+
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["opt_in_columns"] == ["qty"], payload
+    assert "exact numbers" in payload["notice"] and "allow_real_categories" in payload["notice"]
+
+    refused = runner.invoke(app, ["run", "p.yaml"])
+
+    assert refused.exit_code == EXIT_INPUT, refused.output
+    text = _flat(refused.output)
+    assert "statistical_real_numbers_not_allowed" in text
+    # The advice is followed as it is written: the key on the column, then the run works.
+    assert "allow_real_categories: true" in text
+    cfg = yaml.safe_load((tmp_path / "p.yaml").read_text(encoding="utf-8"))
+    for column in cfg["tables"][0]["generate_columns"]:
+        if column["name"] == "qty":
+            column["allow_real_categories"] = True
+    (tmp_path / "p.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    assert runner.invoke(app, ["run", "p.yaml", "--rows", "5"]).exit_code == 0
+
+
+def _fit(tmp_path: Path, *extra: str):
+    return runner.invoke(
+        app,
+        [
+            "fit",
+            str(tmp_path / "people.csv"),
+            "--has-header",
+            "-o",
+            str(tmp_path / "s.json"),
+            *extra,
+        ],
+    )
+
+
+def test_fit_lists_the_columns_that_keep_real_values(tmp_path: Path) -> None:
+    _few_values(tmp_path)
+
+    res = _fit(tmp_path)
+
+    assert res.exit_code == 0, res.output
+    text = _flat(res.output)
+    assert "real values kept for: qty." in text
+    assert "To generate from qty, add `allow_real_categories: true`" in text
+    assert "age" not in text.split("real values kept for:")[1].split(".")[0]
+
+
+def test_fit_json_holds_the_same_lists_as_the_text(tmp_path: Path) -> None:
+    _few_values(tmp_path)
+
+    payload = json.loads(_fit(tmp_path, "--json").stdout)
+
+    assert payload["real_values_kept"] == ["qty"]
+    assert payload["allow_real_categories_needed"] == ["qty"]
+
+
+def test_a_kept_column_that_needs_no_consent_is_listed_without_the_advice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dates and cells of a joint are kept (the engine lists them) but `allow_real_categories`
+    is for labels and exact numbers only: `age` here is listed, and the advice names `city`."""
+    pd.DataFrame(
+        {
+            "city": ["Austin", "Boston", "Denver", "Eugene"] * 30,
+            "age": [20 + (i % 60) for i in range(120)],
+        }
+    ).to_csv(tmp_path / "people.csv", index=False)
+    import decoy_engine.generation.statistical as statistical
+
+    real = statistical.snapshot_kept_value_columns
+    monkeypatch.setattr(
+        statistical, "snapshot_kept_value_columns", lambda snap: (*real(snap), "age")
+    )
+
+    payload = json.loads(_fit(tmp_path, "--json").stdout)
+
+    assert payload["real_values_kept"] == ["city", "age"], payload
+    assert payload["allow_real_categories_needed"] == ["city"], payload
+    text = _flat(_fit(tmp_path).output)
+    assert "real values kept for: city, age." in text
+    assert "To generate from city, add" in text and "from city, age" not in text
+
+
+def test_a_name_the_display_rule_refuses_is_not_printed_by_the_fit_lists(tmp_path: Path) -> None:
+    pd.DataFrame({"unit price": [1, 2, 3] * 40, "age": [20 + (i % 60) for i in range(120)]}).to_csv(
+        tmp_path / "people.csv", index=False
+    )
+
+    res = _fit(tmp_path)
+    payload = json.loads(_fit(tmp_path, "--json").stdout)
+
+    assert res.exit_code == 0, res.output
+    assert "unit price" not in _flat(res.output), res.output
+    assert "real values kept for: #1." in _flat(res.output)  # by position, as the scaffold does
+    assert payload["real_values_kept"] == ["unit price"]  # a program matches the `columns` keys
+
+
+def test_every_column_that_needs_consent_is_named_not_only_the_first(tmp_path: Path) -> None:
+    """The engine refuses at the first column without consent; the scaffold asks it again with
+    each one set, so the notice, the file header and `opt_in_columns` hold all of them."""
+    pd.DataFrame(
+        {
+            "city": ["Austin", "Boston", "Denver", "Eugene"] * 30,
+            "qty": [1, 2, 3] * 40,
+            "size": [10, 20, 30] * 40,
+            "age": [20 + (i % 60) for i in range(120)],
+        }
+    ).to_csv(tmp_path / "people.csv", index=False)
+
+    res = _scaffold(tmp_path, "--json")
+
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["opt_in_columns"] == ["city", "qty", "size"], payload
+    head = (tmp_path / "p.yaml").read_text(encoding="utf-8").split("\nversion:")[0]
+    assert '"city", "qty", "size"' in head
+    cfg = yaml.safe_load((tmp_path / "p.yaml").read_text(encoding="utf-8"))
+    assert not any("allow_real_categories" in c for c in cfg["tables"][0]["generate_columns"])
+    # The file is written without the consent: the reader gives it, and then the run works.
+    for column in cfg["tables"][0]["generate_columns"]:
+        if column["name"] in payload["opt_in_columns"]:
+            column["allow_real_categories"] = True
+    (tmp_path / "p.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    assert runner.invoke(app, ["run", str(tmp_path / "p.yaml"), "--rows", "5"]).exit_code == 0
+
+
+def _sensitive_header(tmp_path: Path) -> None:
+    pd.DataFrame(
+        {
+            "[/red]": [f"user{i}@example.test" for i in range(60)],
+            "age": [20 + (i % 40) for i in range(60)],
+        }
+    ).to_csv(tmp_path / "people.csv", index=False)
+
+
+@pytest.mark.parametrize("flags", [(), ("--include-values",)], ids=["withheld", "raw"])
+def test_a_header_that_looks_like_markup_cannot_stop_fit(tmp_path: Path, flags: tuple) -> None:
+    """The warning about sensitive columns and the summary of the withheld ones print each name
+    through the display rule, as plain text."""
+    _sensitive_header(tmp_path)
+
+    human = _fit(tmp_path, *flags)
+    machine = _fit(tmp_path, *flags, "--json")
+
+    assert (human.exit_code, machine.exit_code) == (0, 0), human.output + machine.output
+    text = _flat(human.output)
+    assert "[/red]" not in text and "<withheld>" in text, text
+    assert "sensitive column(s)" in text
+    payload = json.loads(machine.stdout)
+    assert payload["redacted_columns"] == ["[/red]"]  # the same name as the key of `columns`
+    assert "[/red]" in payload["columns"]
+
+
+def test_a_column_name_that_cannot_be_shown_is_named_by_its_position_in_the_notice(
+    tmp_path: Path,
+) -> None:
+    pd.DataFrame({"age": [20 + (i % 60) for i in range(120)], "[/red]": [1, 2, 3] * 40}).to_csv(
+        tmp_path / "people.csv", index=False
+    )
+
+    res = _scaffold(tmp_path, "--json")
+
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["opt_in_columns"] == ["#2"], payload
+    assert "[/red]" not in res.output and "#2" in payload["notice"]
+
+
+def test_json_names_match_the_keys_of_columns_for_headers_that_cannot_be_shown(
+    tmp_path: Path,
+) -> None:
+    """One sensitive and one plain header that the display rule refuses: the JSON lists keep the
+    names as they are, so a program can match them with `columns`; only the text is for people."""
+    pd.DataFrame(
+        {
+            "[/red]": [f"user{i}@example.test" for i in range(120)],
+            "unit price": [1, 2, 3] * 40,
+        }
+    ).to_csv(tmp_path / "people.csv", index=False)
+
+    payload = json.loads(_fit(tmp_path, "--json").stdout)
+    text = _flat(_fit(tmp_path).output)
+
+    assert set(payload["columns"]) == {"[/red]", "unit price"}
+    assert payload["redacted_columns"] == ["[/red]"]
+    assert payload["real_values_kept"] == ["unit price"]
+    assert payload["allow_real_categories_needed"] == ["unit price"]
+    assert "[/red]" not in text and "unit price" not in text, text

@@ -12,6 +12,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from decoy._safe_slots import name_slot
+from decoy.cli.gate._consent import consent_codes
 from decoy.cli.gate._place import ConfigPlace, config_place
 
 if TYPE_CHECKING:
@@ -167,6 +168,24 @@ def _fix(code: object) -> SafeText | None:
             SafeText.const(
                 " Add `allow dangling` to the subset block (YAML: `allow_dangling: true`) to "
                 "accept orphaned child rows, or set the edge direction to 'both' or 'upward'."
+            ),
+        )
+    if str(code) in consent_codes():
+        return cast(
+            "SafeText",
+            SafeText.const(
+                " The snapshot keeps real values for this column. Add `allow_real_categories: "
+                "true` to the column (the output may then repeat values from the source file), or "
+                "give it another type (decoy explain generation)."
+            ),
+        )
+    if code == reasons.plan.STATISTICAL_SNAPSHOT_SCHEMA_MISMATCH:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                " Run `decoy fit` again and point `snapshot_file` at the new file "
+                "(a snapshot file that was edited by hand or written by another version can "
+                "have this shape)."
             ),
         )
     if code == reasons.plan.DATE_SHIFT_REQUIRES_DATE_FORMAT:

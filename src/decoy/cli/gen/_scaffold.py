@@ -21,9 +21,11 @@ import yaml
 from decoy import _atomic, _mask_secret_guidance
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
+from decoy._display import WITHHELD
 from decoy._resources import ResourceError, read_fit_max_rows
 from decoy._safe_messages import name_text, render
 from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.gate import consent_columns
 from decoy.cli.gen import _scaffold_text as _text
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
 from decoy.cli.io import side_file_name
@@ -59,20 +61,12 @@ class ScaffoldInvalid(Exception):
         self.messages = messages
 
 
-class _OptIn(Exception):
-    """The only findings are the real-categories opt-in; `columns` are the columns it names."""
-
-    def __init__(self, columns: list[str]) -> None:
-        super().__init__("real-categories opt-in needed")
-        self.columns = columns
-
-
 def _quoted(columns: list[str]) -> str:
     """Column names for a comment or message: JSON-quoted, so a line break cannot get through."""
     return ", ".join(json.dumps(c) for c in columns)
 
 
-def _shown(columns: Sequence[str]) -> list[str]:
+def shown_names(columns: Sequence[str]) -> list[str]:
     """Column names as a notice and `--json` carry them, through the display rule. The names are
     the file's header, so one that the user also typed is not an operand."""
     return [render(name_text(owned(column))) for column in columns]
@@ -81,19 +75,29 @@ def _shown(columns: Sequence[str]) -> list[str]:
 def placeholder_notice(columns: list[str]) -> str:
     """The text for columns written as a fixed placeholder. Names only."""
     return (
-        f"the snapshot withholds the values of column(s) {_quoted(_shown(columns))}: they are "
+        f"the snapshot withholds the values of column(s) {_quoted(shown_names(columns))}: they are "
         "written as `type: constant` with the text REDACTED. Choose another generator type where "
         "you need other values (decoy explain generation)."
     )
 
 
-def notice_for(columns: list[str], config: Path) -> str:
+def position_labels(columns: Sequence[str], order: Sequence[str]) -> list[str]:
+    """Column names for people: through the display rule, and by position in the file (`#2`)
+    where a name cannot be shown. `order` is the file's columns."""
+    shown = shown_names(columns)
+    return [
+        f"#{order.index(name) + 1}" if label == WITHHELD else label
+        for name, label in zip(columns, shown, strict=True)
+    ]
+
+
+def notice_for(labels: list[str], config: Path) -> str:
     """The text for the CLI output and the YAML header. Names only, never values."""
     return (
-        f"column(s) {_quoted(_shown(columns))} hold category values from the CSV. {config} is written, "
-        "but `decoy run` refuses it until you add `allow_real_categories: true` to those "
-        "columns (the output may then repeat CSV values) or change their type "
-        "(decoy explain generation)."
+        f"column(s) {_quoted(labels)} hold real values from the CSV (category labels or "
+        f"exact numbers). {config} is written, but `decoy run` refuses it until you add "
+        "`allow_real_categories: true` to those columns (the output may then repeat CSV values) "
+        "or change their type (decoy explain generation)."
     )
 
 
@@ -128,7 +132,7 @@ def layout_for(csv: Path, out: Path) -> Layout:
 
 def build_config(
     layout: Layout, snapshot: dict[str, Any], rows: int, opt_in: list[str] | None = None
-) -> str:
+) -> str:  # `opt_in`: the labels of the columns that need consent
     """The YAML text: one column per fitted column, in file order. A column whose values the
     snapshot withholds is a fixed placeholder, any other is statistical."""
     withheld = list(snapshot.get("redacted_columns") or [])
@@ -160,19 +164,16 @@ def build_config(
     return header + yaml.safe_dump(body, sort_keys=False)
 
 
-def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
-    """Run the pre-run gate on the candidate config against the staged snapshot.
-
-    Returns the columns that only need the real-categories opt-in (the gate's structured
-    finding: the engine's `STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED`, column from its config
-    path). Any other error raises `ScaffoldInvalid`.
+def _validate_pair(config_text: str, staged_snapshot: Path, consenting: list[str]) -> None:
+    """Run the pre-run gate on the candidate config against the staged snapshot, with the
+    `consenting` columns set to allow real values in the in-memory candidate. The gate must be
+    free of errors, or the scaffold is refused (`ScaffoldInvalid`); the published file is built
+    without the consent.
 
     The staged file is the sibling layout: it sits beside the destination, owner-only, and
     holds the exact bytes about to be published. The copy of the config the gate reads names
     it by absolute path; the published config names the snapshot relative to itself.
     """
-    from decoy_engine.reasons.plan import STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED as opt_in_code
-
     from decoy.cli.gate import GateRoute, run_gate_on_config
 
     candidate = staged_snapshot.parent / "pipeline.yaml"
@@ -180,22 +181,12 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     for column in raw["tables"][0]["generate_columns"]:
         if column["type"] == "statistical":
             column["snapshot_file"] = str(staged_snapshot)
+        if column["name"] in consenting:
+            column["allow_real_categories"] = True
     result = run_gate_on_config(raw, candidate, GateRoute.PLAIN)
     problems = [f for f in result.findings if f.severity == "error"]
-    prefix = f"tables.{raw['tables'][0]['name']}.generate_columns."
-    opt_in = [
-        (f.logical_path or f.lookup_text or "").removeprefix(prefix)
-        for f in problems
-        if f.code == opt_in_code and (f.logical_path or f.lookup_text or "").startswith(prefix)
-    ]
-    others = [
-        f
-        for f in problems
-        if f.code != opt_in_code or not (f.logical_path or f.lookup_text or "").startswith(prefix)
-    ]
-    if others:
-        raise ScaffoldInvalid([_text.finding_text(f) for f in others])
-    return opt_in
+    if problems:
+        raise ScaffoldInvalid([_text.finding_text(f) for f in problems])
 
 
 def _fail(
@@ -263,31 +254,23 @@ def scaffold_generate(
     kept: tuple[str, ...] = ()
     left: tuple[str, ...] = ()
     invalid: ScaffoldInvalid | None = None
-    opt_in: list[str] = []
+    withheld_names = set(fitted.snapshot.get("redacted_columns") or [])
+    fitted_names = list(fitted.snapshot["columns"])
+    consenting = consent_columns(
+        fitted.snapshot, [n for n in fitted_names if n not in withheld_names]
+    )
+    opt_in = position_labels(consenting, fitted_names)
     try:
         layout.config.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            _publish_pair(
-                state,
-                layout,
-                inputs,
-                replace,
-                snapshot_bytes,
-                build_config(layout, fitted.snapshot, fitted.rows_total),
-                opt_in,
-            )
-        except _OptIn as first:
-            # Nothing was changed. Publish again with the notice in the YAML header.
-            opt_in = first.columns
-            _publish_pair(
-                state,
-                layout,
-                inputs,
-                replace,
-                snapshot_bytes,
-                build_config(layout, fitted.snapshot, fitted.rows_total, opt_in),
-                opt_in,
-            )
+        _publish_pair(
+            state,
+            layout,
+            inputs,
+            replace,
+            snapshot_bytes,
+            build_config(layout, fitted.snapshot, fitted.rows_total, opt_in),
+            consenting,
+        )
     except ScaffoldInvalid as exc:
         invalid = exc
     except _atomic.AtomicWriteError as exc:
@@ -323,18 +306,15 @@ def _publish_pair(
     replace: Collection[Path],
     snapshot_bytes: bytes,
     config_text: str,
-    declared: list[str],
+    consenting: list[str],
 ) -> None:
     """Publish the snapshot and config as one unit after the gate passes on the staged pair.
 
-    Raises `_OptIn` (nothing changed) when the gate's opt-in columns differ from `declared`,
-    the ones `config_text` already names in its header.
+    The gate is asked with the `consenting` columns set in memory, and must pass.
     """
 
     def check(staged: list[Path]) -> None:
-        columns = _validate_pair(config_text, staged[0])
-        if columns != declared:
-            raise _OptIn(columns)
+        _validate_pair(config_text, staged[0], consenting)
 
     publish_init_files(
         state,
@@ -370,11 +350,14 @@ def _report(
                 "row_count": rows,
                 "column_count": len(snapshot["columns"]),
                 **(
-                    {"opt_in_columns": _shown(opt_in), "notice": notice_for(opt_in, layout.config)}
+                    {
+                        "opt_in_columns": opt_in,
+                        "notice": notice_for(opt_in, layout.config),
+                    }
                     if opt_in
                     else {}
                 ),
-                **({"placeholder_columns": _shown(withheld)} if withheld else {}),
+                **({"placeholder_columns": shown_names(withheld)} if withheld else {}),
             },
         )
     elif state.mode is not OutputMode.quiet:

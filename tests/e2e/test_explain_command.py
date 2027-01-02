@@ -226,7 +226,7 @@ def test_chunked_text_says_chunked_can_run_compiled_kernels():
     assert "Being admitted is not running a kernel" in substrate
     assert "A --chunked run is the strict stream of the same run, with the same rule" in substrate
     assert "run_mask_chunked" not in substrate
-    assert "--no-native runs both on Python" in substrate
+    assert "--no-native runs one table without links on Python" in " ".join(substrate.split())
 
 
 def test_native_topic_gives_default_refusal_and_opt_out_for_both_states():
@@ -236,6 +236,7 @@ def test_native_topic_gives_default_refusal_and_opt_out_for_both_states():
     assert "A default run refuses an absent or an unusable companion" in native
     assert "before it reads rows" in native
     assert "rerun with --no-native" in native
+    assert "linked tables may still use the add-on" in " ".join(native.split())
     assert "does not refuse a default run" not in native
     assert "runs on pandas and prints the fallback notice" not in native
     assert "install the companion and eligible jobs speed up automatically" not in native

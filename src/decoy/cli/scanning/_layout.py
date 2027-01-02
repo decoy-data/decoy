@@ -52,7 +52,7 @@ def _check_layout_columns(columns: list) -> list[dict]:
     return list(columns)
 
 
-def _parse_layout(layout_path: Path) -> list[dict]:
+def _parse_layout(layout_path: Path) -> dict:
     """Load a layout spec from a YAML or JSON file.
 
     Expected shape (YAML or JSON):
@@ -60,8 +60,10 @@ def _parse_layout(layout_path: Path) -> list[dict]:
           - name: field_name
             start: 0      # 0-indexed start position (inclusive)
             width: 10     # column width in characters
+        exact_record_width: false   # optional: true, false, or left out (empty is the same)
 
-    Returns the `columns` list.
+    Returns the layout as the engine reads it: `columns`, and `exact_record_width` when the file
+    sets it to true or false.
     """
     import json as _json_mod
 
@@ -86,4 +88,12 @@ def _parse_layout(layout_path: Path) -> list[dict]:
             f"got {type(columns).__name__}. Each column needs a string 'name' and integer 'start'/'width'."
         )
 
-    return _check_layout_columns(columns)
+    layout: dict = {"columns": _check_layout_columns(columns)}
+    exact = data.get("exact_record_width")
+    if exact is not None:
+        if not isinstance(exact, bool):
+            raise ValueError(
+                f"Layout file {layout_path.name}: 'exact_record_width' is true or false."
+            )
+        layout["exact_record_width"] = exact
+    return layout

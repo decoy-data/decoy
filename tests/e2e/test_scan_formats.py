@@ -374,3 +374,129 @@ def test_malformed_layout_empty_file_exits_usage(fwf_data: Path, tmp_path: Path)
     assert any(kw in combined.lower() for kw in ("columns", "mapping", "layout")), (
         f"Expected actionable keyword in error. Got: {combined}"
     )
+
+
+# ---------------------------------------------------------------------------
+# B2b. `exact_record_width` of a layout file reaches the scan
+
+
+def _gap_fixture(tmp_path: Path, exact: object = "unset") -> tuple[Path, Path]:
+    """A file with a character in the gap between two columns, and its layout file."""
+    data = tmp_path / "gap.fwf"
+    data.write_text("M001 Alice\nM002XBob  \n", encoding="utf-8")
+    layout: dict = {
+        "columns": [
+            {"name": "member_id", "start": 0, "width": 4},
+            {"name": "first_name", "start": 5, "width": 5},
+        ]
+    }
+    if exact != "unset":
+        layout["exact_record_width"] = exact
+    path = tmp_path / "gap-layout.yaml"
+    path.write_text(yaml.dump(layout), encoding="utf-8")
+    return data, path
+
+
+# The table of a scan is named from the file the user typed, so the display rule withholds it.
+GAP_SAID = (
+    "Table '<withheld>', line 2: a character that is not a space is before the first column, between "
+    "two columns or after the last one. Fix the line, declare the field as a column in "
+    "`layout`, or set `exact_record_width: false` in `layout`."
+)
+BYTES_SAID = (
+    "line 2: every line has the same length in bytes but not in characters, so the file may be "
+    "laid out by byte positions. `start` and `width` in `layout` count characters."
+)
+
+
+def _bytes_fixture(tmp_path: Path) -> tuple[Path, Path]:
+    """Two lines of ten bytes each, of ten and nine characters."""
+    data = tmp_path / "bytes.fwf"
+    data.write_text("0001abcde \n0002abcd\u00e9\n", encoding="utf-8")
+    layout = tmp_path / "bytes-layout.yaml"
+    layout.write_text(
+        yaml.dump(
+            {
+                "columns": [
+                    {"name": "code", "start": 0, "width": 4},
+                    {"name": "text", "start": 4, "width": 5},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    return data, layout
+
+
+def test_scan_says_where_the_text_in_a_gap_is_and_exits_1(tmp_path: Path) -> None:
+    data, layout = _gap_fixture(tmp_path)
+    args = ["scan", str(data), "--layout", str(layout)]
+
+    human = runner.invoke(app, args)
+    machine = runner.invoke(app, [*args, "--json"])
+
+    assert (human.exit_code, machine.exit_code) == (1, 1), human.output + machine.output
+    assert GAP_SAID in " ".join(human.output.split())
+    payload = _json.loads(machine.stdout)
+    assert payload["code"] == "fixed_width_outside_columns_not_blank"
+    assert GAP_SAID in payload["error"]
+
+
+def test_scan_says_a_file_may_be_laid_out_by_bytes_and_exits_1(tmp_path: Path) -> None:
+    data, layout = _bytes_fixture(tmp_path)
+    args = ["scan", str(data), "--layout", str(layout)]
+
+    human = runner.invoke(app, args)
+    machine = runner.invoke(app, [*args, "--json"])
+
+    assert (human.exit_code, machine.exit_code) == (1, 1), human.output + machine.output
+    assert BYTES_SAID in " ".join(human.output.split())
+    payload = _json.loads(machine.stdout)
+    assert payload["code"] == "fixed_width_byte_positions"
+    assert BYTES_SAID in payload["error"]
+
+
+def test_init_says_the_same_for_both_framing_errors(tmp_path: Path) -> None:
+    for data, layout in (_gap_fixture(tmp_path), _bytes_fixture(tmp_path)):
+        result = runner.invoke(
+            app,
+            ["init", str(data), "--layout", str(layout), "-o", str(tmp_path / "p.yaml"), "--json"],
+        )
+        assert result.exit_code == 1, result.output
+        payload = _json.loads(result.stdout)
+        assert payload["code"].startswith("fixed_width_"), payload
+        assert "line 2" in payload["error"] and "`layout`" in payload["error"]
+
+
+def test_scan_reads_text_in_a_gap_when_the_layout_file_says_false(tmp_path: Path) -> None:
+    data, layout = _gap_fixture(tmp_path, exact=False)
+    result = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
+    assert result.exit_code == 0, result.output
+
+
+def test_scan_takes_true_as_a_setting(tmp_path: Path) -> None:
+    data, layout = _gap_fixture(tmp_path, exact=True)
+    strict = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
+    assert strict.exit_code == 1, strict.output
+
+
+def test_a_null_width_setting_is_unset_on_purpose(tmp_path: Path) -> None:
+    """As in the engine: `exact_record_width:` with no value is the same as leaving it out."""
+    data, layout = _gap_fixture(tmp_path, exact=None)
+    assert "exact_record_width: null" in layout.read_text(encoding="utf-8")
+    result = runner.invoke(app, ["scan", str(data), "--layout", str(layout), "--json"])
+    assert _json.loads(result.stdout)["code"] == "fixed_width_outside_columns_not_blank"
+
+
+@pytest.mark.parametrize("value", ["sometimes", "false", 0, 1])
+def test_a_width_setting_that_is_not_true_false_or_empty_is_refused(
+    tmp_path: Path, value: object
+) -> None:
+    data, layout = _gap_fixture(tmp_path, exact=value)
+    for command in (["scan", str(data)], ["init", str(data), "-o", str(tmp_path / "p.yaml")]):
+        bad = runner.invoke(app, [*command, "--layout", str(layout)])
+        assert bad.exit_code != 0, bad.output
+        text = " ".join(bad.output.split())
+        assert "Could not parse the layout file" in text
+        assert "true, false or left empty" in text
+        assert "sometimes" not in text

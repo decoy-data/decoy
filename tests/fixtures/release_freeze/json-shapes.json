@@ -53,12 +53,14 @@
       "/null_rates"
     ],
     "paths": {
+      "/allow_real_categories_needed": "[]",
       "/columns/*": "string",
       "/command": "string",
       "/fanout_columns": "[]",
       "/joints": "[]",
       "/null_rates/*": "number",
       "/output": "string",
+      "/real_values_kept": "[]",
       "/redacted_columns[]": "string",
       "/row_count": "integer",
       "/rows_total": "integer",
@@ -395,6 +397,7 @@
       "/manifest/run_timestamp": "string",
       "/manifest/schema_version": "string",
       "/manifest/strategies[]/column": "string",
+      "/manifest/strategies[]/conditional": "boolean",
       "/manifest/strategies[]/strategy": "string",
       "/manifest/strategies[]/table": "string",
       "/manifest/timings": "[]",

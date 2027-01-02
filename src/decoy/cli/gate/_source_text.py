@@ -55,6 +55,11 @@ def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | No
         str(reasons.runtime.FIXED_WIDTH_RECORD_OVERLONG),
     ):
         return _fixed_width(exc, names, code == str(reasons.runtime.FIXED_WIDTH_RECORD_OVERLONG))
+    if code in (
+        str(reasons.runtime.FIXED_WIDTH_OUTSIDE_COLUMNS_NOT_BLANK),
+        str(reasons.runtime.FIXED_WIDTH_BYTE_POSITIONS),
+    ):
+        return _framing(exc, names, code == str(reasons.runtime.FIXED_WIDTH_BYTE_POSITIONS))
     if code == str(reasons.config.SOURCE_FILE_UNDECLARED_COLUMN):
         return _no_rule(raw, base_dir, table)
     if code == str(reasons.config.SOURCE_FILE_DECLARED_COLUMN_MISSING):
@@ -97,6 +102,37 @@ def _fixed_width(exc: Exception, names: dict[str, Any], overlong: bool) -> "Safe
             "Table '{table}', line {line}, column '{column}': the value cannot be read as the "
             "column's type. Check the value and the `type` in `layout`.",
             names={**names, "column": name_slot(column)},
+            counts=counts,
+        )
+    )
+
+
+def _framing(exc: Exception, names: dict[str, Any], bytes_: bool) -> "SafeText | None":
+    """A fixed-width line whose framing the layout does not allow: the line the engine names, and
+    what to do. The engine's message holds the position and never a character."""
+    from decoy_engine.safe_output import SafeText
+
+    line = getattr(exc, "line", None)
+    if line is None:
+        return None
+    counts = {"line": count_slot(line)}
+    if bytes_:
+        return _typed(
+            SafeText.literal_template(
+                "Table '{table}', line {line}: every line has the same length in bytes but not in "
+                "characters, so the file may be laid out by byte positions. `start` and `width` in "
+                "`layout` count characters. Save the file with positions in characters, or set "
+                "`exact_record_width: false` in `layout`.",
+                names=names,
+                counts=counts,
+            )
+        )
+    return _typed(
+        SafeText.literal_template(
+            "Table '{table}', line {line}: a character that is not a space is before the first "
+            "column, between two columns or after the last one. Fix the line, declare the field "
+            "as a column in `layout`, or set `exact_record_width: false` in `layout`.",
+            names=names,
             counts=counts,
         )
     )

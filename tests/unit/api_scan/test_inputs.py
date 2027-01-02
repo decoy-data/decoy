@@ -214,6 +214,8 @@ def test_at13_a_bad_layout_list_reads_as_a_bad_layout_file(
     with pytest.raises(ValueError) as from_list:
         decoy.scan(path, layout=bad)
     assert from_file.value.__cause__ is None and from_list.value.__cause__ is None
-    assert str(from_file.value).replace("the layout file", "the layout list") == str(
-        from_list.value
+    # A layout file may also set `exact_record_width`; a list cannot, so only the file says so.
+    said = str(from_file.value).replace(
+        " An 'exact_record_width', if given, is true, false or left empty.", ""
     )
+    assert said.replace("the layout file", "the layout list") == str(from_list.value)

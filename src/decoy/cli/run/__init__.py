@@ -363,8 +363,8 @@ def run(
         False,
         "--no-native",
         help=(
-            "Run on the Python route. For source installs without the native companion. "
-            "Internal: not covered by the stability promise. "
+            "Run one table without links on the Python route (linked tables may still use the add-on). "
+            "For source installs without the companion. Internal: not covered by the stability promise. "
             "Mutually exclusive with --native (exit 2). See: decoy explain native."
         ),
     ),
