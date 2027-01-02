@@ -204,6 +204,24 @@ def _keep_captures(folder: Path, process: Supervised, refusal: Sets, key: str) -
     return states
 
 
+def _price_in_scope(
+    job: _judge.Job, venv: Path, env: Mapping[str, str], project: Path, limit_bytes: int | None
+) -> object:
+    """The engine's own price of a notice job (`--explain-plan --json`), taken in a scope with the
+    same limit, so that the limit it names is the limit of the run. None for another job, or when the
+    call gave no document."""
+    if limit_bytes is None or job.memory_expect != _judge.EXPECT_NOTICE:
+        return None
+    command = _memory.Scope(limit_bytes, CGROUP_V2.parent).command(
+        [*_command(job, venv), "--explain-plan"]
+    )
+    done = supervise(command, env=env, cwd=project, timeout_s=PROBE_TIMEOUT_S)
+    try:
+        return json.loads(done.stdout) if done.returncode == 0 else None
+    except ValueError:
+        return None
+
+
 def execute(
     job: _judge.Job,
     pass_folder: Path,
@@ -237,10 +255,11 @@ def execute(
         on_sample=on_sample,
     )
     captures = _keep_captures(folder, process, refusal, key)
+    plan = _price_in_scope(job, venv, env, project, limit_bytes)
     # One line per job keeps the node's stall guard from reading a long pass as a hang.
     print(f"{pass_folder.name} {job.id} ended", flush=True)
     use = _watch.TempUse(temp, private, files.peak)
-    return _judge.JobRun(process, project, use, captures, scope)
+    return _judge.JobRun(process, project, use, captures, scope, plan)
 
 
 def _stop_jobs(futures: Sequence[Future[_judge.JobRun]]) -> None:
@@ -414,9 +433,9 @@ def run_jobs(
         for job in jobs
     }
     limits = {
-        job.id: job.memory_limit_peaks * serial[job.id].peak_rss_bytes
+        job.id: limit
         for job in jobs
-        if job.memory_limit_peaks
+        if (limit := job.memory_limit_bytes(serial[job.id].peak_rss_bytes)) is not None
     }
     order = _burst_order(jobs, seed)
     burst = run_pass(order, tiers, refusals, work / "burst", venv, key, concurrency, limits)
@@ -463,7 +482,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         check_node()
         jobs = _judge.load_jobs(args.jobs.absolute())
         engine = check_venv(venv)
-        if any(job.memory_limit_peaks for job in jobs):
+        if any(job.memory_expect for job in jobs):
             check_scopes()
         tiers = {tier: build_tier(tier, corpus.absolute()) for tier in {job.tier for job in jobs}}
         values = {tier: _watch.source_values(folder) for tier, folder in tiers.items()}

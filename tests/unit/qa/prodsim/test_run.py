@@ -557,7 +557,7 @@ def test_the_committed_job_table_covers_what_it_must() -> None:
         ".parquet",
     }
     assert sum(bool(job.project) for job in jobs) == 4
-    assert {job.tier for job in jobs if job.memory_limit_peaks} == {"m", "l"}
+    assert {job.tier for job in jobs if job.memory_expect} == {"m", "l"}
 
 
 # --- the tiers and the vocabulary -------------------------------------------------------------

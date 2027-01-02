@@ -49,6 +49,12 @@ else:
     assert "--key-label" in args and "--mask-secret" not in args
     key = os.environ["DECOY_MASTER_KEY"]
 assert key not in args
+if "--explain-plan" in args:
+    held = os.environ.get("STUB_LIMIT", "")
+    memory = {{"need_bytes": 7, "limit_bytes": plan.get("plan_limit", int(held) if held.isdigit() else 0)}}
+    body = {{"memory": memory, "memory_notice_due": plan.get("plan_due", True)}}
+    print(json.dumps({{"execution_plan": body}}) if "plan_garbage" not in plan else "not json")
+    sys.exit(plan.get("plan_rc", 0))
 if "hang" in plan:
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
     pids = pathlib.Path(plan["hang"])
@@ -118,8 +124,6 @@ if plan.get("locks_folder"):
 if "says" in plan:
     print("note", plan["says"], file=sys.stderr)
 limit = os.environ.get("STUB_LIMIT")
-for line in plan.get("notices", []) if limit else []:
-    print(line.format(limit=limit), file=sys.stderr)
 if limit and "dies" in plan:
     os.kill(os.getpid(), plan["dies"]) if plan["dies"] < 128 else sys.exit(plan["dies"])
 rc = plan.get("rc", 0)
@@ -130,6 +134,7 @@ tables = [] if plan.get("no_tables") else [row]
 tables += plan.get("more_tables", [])
 result = {{"status": "succeeded" if rc == 0 else "failed",
            "exit_code": plan.get("exit_code", rc), "route": route,
+           "warnings": plan.get("warnings", []),
            "tables": tables, "invocation_id": invocation}}
 summary = [{{"name": "patients", "rows": plan.get("summary_rows", 1)}}]
 doc = {{"output_dir": plan.get("output_dir", str(out)), "result": result, "note": plan.get("note")}}

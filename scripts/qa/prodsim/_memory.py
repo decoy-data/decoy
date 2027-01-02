@@ -1,8 +1,9 @@
-"""One run under a memory limit: the systemd scope that holds it, and the notice it must print.
+"""One run under a memory limit: the systemd scope that holds it, and what the run says about it.
 
-The CLI promises that a linked job which `auto` routes to `sequential` says, before it starts, what
-the host allows: one stderr line with a lower bound, a budget and the host limit. A limit that only
-this run is under shows that the figure is the run's own limit and not the memory of the node.
+A job that holds its data and may need more memory than the host allows carries the warning
+`memory_may_not_fit` in the `--json` result. The harness reads the warning by its code. It takes the
+sizes from the engine's own price (`--explain-plan --json`, run in a scope of the same limit), not
+from the text of the warning, which rounds them.
 
 The scope also turns swap off for the run. With swap, a limit that is too tight can make the job slow
 and the node busy without a kill, so nobody learns that the limit was wrong.
@@ -11,21 +12,17 @@ and the node busy without a kill, so nobody learns that the limit was wrong.
 from __future__ import annotations
 
 import os
-import re
 import resource
 import secrets
 import signal
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from scripts.bench.supervise import Supervised
 
-NOTICE_PREFIX = "Memory fit not proven:"
 TOO_TIGHT = "setup: memory limit too tight"
 _READ_TIMEOUT_S = 5
-# A 64-bit byte count as `str` writes it. A padded one would read as a number the sweep did not see.
-_COUNT = re.compile(r"0|[1-9][0-9]{0,18}")
 _KILLED = (-signal.SIGKILL, 128 + signal.SIGKILL)  # the job itself, or a shell's word for it
 
 
@@ -83,14 +80,41 @@ def was_killed(process: Supervised) -> bool:
     return not process.timed_out and process.returncode in _KILLED
 
 
-def notice_host_limit(stderr: str) -> int | None:
-    """The host limit of the one notice: its third integer. None without exactly one notice that
-    holds exactly three. The words between them may change."""
-    notices = [line for line in stderr.splitlines() if line.startswith(NOTICE_PREFIX)]
-    if len(notices) != 1:
-        return None
-    # A number is taken with its sign and its separators, so `-7`, `1,024` or `.5` is not a count.
-    numbers = [word.rstrip(".,") for word in re.findall(r"[-+.,]*[0-9][0-9.,]*", notices[0])]
-    if len(numbers) != 3 or not all(map(_COUNT.fullmatch, numbers)):
-        return None
-    return int(numbers[2])
+NOTICE_CODE = "memory_may_not_fit"
+# The states of the notice in a run's `--json` result.
+GIVEN, ABSENT, MALFORMED = "given", "absent", "malformed"
+
+
+def notice_state(envelope: object) -> str:
+    """Whether the run's own result holds the memory warning: read from `result.warnings`, by its
+    code and never by its wording. One entry is `given`; none is `absent`; a result whose warnings
+    are not a list of objects with a code, or that names the warning twice, is `malformed`."""
+    result = envelope.get("result") if isinstance(envelope, Mapping) else None
+    warnings = result.get("warnings") if isinstance(result, Mapping) else None
+    if not isinstance(warnings, list) or not all(
+        isinstance(entry, Mapping) and isinstance(entry.get("code"), str) for entry in warnings
+    ):
+        return MALFORMED
+    named = sum(entry["code"] == NOTICE_CODE for entry in warnings)
+    return {0: ABSENT, 1: GIVEN}.get(named, MALFORMED)
+
+
+def plan_memory(plan: object) -> tuple[int | None, bool | None]:
+    """The limit and the notice flag of one `--explain-plan --json` document: `execution_plan.memory.
+    limit_bytes` and `execution_plan.memory_notice_due`. None for a field that is not a plain one."""
+    body = plan.get("execution_plan") if isinstance(plan, Mapping) else None
+    body = body if isinstance(body, Mapping) else {}
+    memory = body.get("memory")
+    limit = memory.get("limit_bytes") if isinstance(memory, Mapping) else None
+    due = body.get("memory_notice_due")
+    return (
+        limit if type(limit) is int else None,
+        due if type(due) is bool else None,
+    )
+
+
+def plan_states_scope_limit(plan: object, scope_max_bytes: int | None) -> bool:
+    """Whether the engine's own price, taken in a scope of the same limit, names that limit and says
+    that the notice is due."""
+    limit, due = plan_memory(plan)
+    return scope_max_bytes is not None and limit == scope_max_bytes and due is True
