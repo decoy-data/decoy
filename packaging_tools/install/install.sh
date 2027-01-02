@@ -331,7 +331,7 @@ has_sign() {
 # pyq STRING: STRING as Python's shlex.quote writes it (the launcher writer uses it).
 pyq() {
   case "$1" in
-    ""|*[!A-Za-z0-9@%+=:,./-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\"'\"'/g")" ;;
+    ""|*[!A-Za-z0-9_@%+=:,./-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\"'\"'/g")" ;;
     *) printf '%s' "$1" ;;
   esac
 }

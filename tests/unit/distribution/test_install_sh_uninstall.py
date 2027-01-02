@@ -58,6 +58,8 @@ class Box:
     def uninstall(self, **env: str) -> subprocess.CompletedProcess[str]:
         merged = dict(self.env, **env)
         for key in ("HOME", "DECOY_HOME", "DECOY_BIN_DIR", "TMPDIR", "XDG_CONFIG_HOME", "ZDOTDIR"):
+            if merged[key] == "":
+                continue  # the script must refuse an empty value; it has nothing to resolve
             resolved = Path(merged[key]).resolve()
             assert self.root in (resolved, *resolved.parents), f"{key} is outside the test folder"
         self.guard.assert_first_on_path(merged)
@@ -338,10 +340,10 @@ def places(tmp_path: Path) -> dict[str, Path]:
 @pytest.mark.parametrize(
     ("home", "why"),
     [
-        ("root", "holds your home"),
-        ("user", "holds your home"),
-        ("link", "holds your home"),
-        ("work", "holds your home"),
+        ("root", "your home folder or the current folder"),
+        ("user", "your home folder or the current folder"),
+        ("link", "your home folder or the current folder"),
+        ("work", "your home folder or the current folder"),
     ],
 )
 def test_the_refusal_rule_names_each_dangerous_folder(
