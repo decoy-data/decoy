@@ -295,7 +295,7 @@ def resolve_sources(
     kinds = [_kind(p, fmt) for p in locs]
     names = split_names(column_names, spelling.api) if column_names is not None else None
     _check_header_flags(locs, kinds, has_header, names, spelling)
-    layout_columns = _layout_columns(place, spelling) if "fixed_width" in kinds else None
+    layout = _layout(place, spelling) if "fixed_width" in kinds else None
     sources: dict[str, dict[str, Any]] = {}
     for name, p, kind in zip(shown, locs, kinds, strict=True):
         absolute = p.path.resolve()
@@ -306,7 +306,7 @@ def resolve_sources(
                 "type": "file",
                 "format": "fixed_width",
                 "path": str(absolute),
-                "layout": {"columns": layout_columns},
+                "layout": layout,
             }
         else:
             dialect: dict[str, Any] = {"has_header": bool(has_header)}
@@ -318,24 +318,26 @@ def resolve_sources(
     return sources, shown
 
 
-def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling) -> list[dict]:
+def _layout(layout: Locator | list[dict] | None, spelling: ScanSpelling) -> dict:
+    """The fixed-width layout a scan reads with: its columns, and `exact_record_width` when a
+    layout file sets it (true or false; left out it is unset, as in a pipeline)."""
     if layout is None:
         raise ScanUsageError(*_scan_text.layout_required(spelling.api))
     if isinstance(layout, Locator) and not layout.path.exists():
         raise ScanUsageError(_scan_text.layout_not_found())
-    columns: list[dict] | None = None
+    parsed: dict | None = None
     try:
         if isinstance(layout, Locator):
-            columns = _parse_layout(layout.path)
+            parsed = _parse_layout(layout.path)
         else:
-            columns = _check_layout_columns(layout)
+            parsed = {"columns": _check_layout_columns(layout)}
     except Exception:
-        columns = None
+        parsed = None
     # Raised outside the handler with fixed text: the parser's message quotes the rejected
     # layout literal, and the error must not chain to it.
-    if columns is None:
+    if parsed is None:
         raise ScanUsageError(_scan_text.layout_unparsable(isinstance(layout, Locator)))
-    return columns
+    return parsed
 
 
 # ---------------------------------------------------------------------------

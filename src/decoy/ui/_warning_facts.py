@@ -14,7 +14,25 @@ def _fact(value: object) -> str:
     return str(value)
 
 
+def _line_lengths(detail: Mapping[str, Any]) -> str:
+    """`fixed_width_line_lengths_differ`: how many lines of a table differ from its first, and
+    where the first of them is. Counts and a name only, never a line."""
+    rows = detail.get("rows")
+    subject = "1 line" if rows == 1 else f"{rows} lines"
+    verb = "differs" if rows == 1 else "differ"
+    return (
+        f"{subject} of table {detail.get('table')} {verb} in length from the first line, the "
+        f"first at line {detail.get('first_line')}. A value may have shifted into the next column."
+    )
+
+
+# Warnings of the engine with a sentence of their own: the code, and what builds the line.
+_OWN_WORDS = {"fixed_width_line_lengths_differ": _line_lengths}
+
+
 def generic_message(code_: str, table: object, column: object, detail: Mapping[str, Any]) -> str:
+    if code_ in _OWN_WORDS:
+        return _OWN_WORDS[code_](detail)
     where = ", ".join(
         f"{label} {value}" for label, value in (("table", table), ("column", column)) if value
     )
