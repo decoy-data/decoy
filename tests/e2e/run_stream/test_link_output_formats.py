@@ -25,16 +25,23 @@ def _date(name: str, *, written: bool) -> dict:
     return {**column, "output_format": FORMAT} if written else column
 
 
-def _linked(folder: Path, *, parent: bool, child: bool) -> Path:
+def _linked(folder: Path, *, parent: bool, child: bool, dotted: bool = False) -> Path:
     (folder / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
     (folder / "p.csv").write_text("day\n2020-01-02\n2020-01-03\n", encoding="utf-8")
     (folder / "c.csv").write_text("seen,n\n2020-01-02,1\n2020-01-03,2\n", encoding="utf-8")
+    top, key = ("a.b", "c") if dotted else ("p", "day")
+    (folder / "a.csv").write_text("b.c\nx\n", encoding="utf-8")
     config = {
         "version": 2,
         "global_settings": {"seed": 3},
-        "sources": {"p": csv_source(folder / "p.csv"), "c": csv_source(folder / "c.csv")},
+        "sources": {
+            top: csv_source(folder / "p.csv"),
+            "c": csv_source(folder / "c.csv"),
+            **({"a": csv_source(folder / "a.csv")} if dotted else {}),
+        },
         "tables": [
-            {"name": "p", "columns": [_date("day", written=parent)]},
+            {"name": top, "columns": [_date(key, written=parent)]},
+            *_unrelated(dotted),
             {
                 "name": "c",
                 "columns": [_date("seen", written=child), {"name": "n", "strategy": "passthrough"}],
@@ -42,7 +49,7 @@ def _linked(folder: Path, *, parent: bool, child: bool) -> Path:
         ],
         "relationships": [
             {
-                "parent": {"table": "p", "columns": ["day"]},
+                "parent": {"table": top, "columns": [key]},
                 "children": [{"table": "c", "columns": ["seen"]}],
                 "orphan_policy": "preserve",
                 "namespace": "days",
@@ -50,12 +57,19 @@ def _linked(folder: Path, *, parent: bool, child: bool) -> Path:
         ],
         "targets": {
             t: {"type": "file", "format": "csv", "path": str(folder / f"{t}.out.csv")}
-            for t in ("p", "c")
+            for t in (top, "c", *(["a"] if dotted else []))
         },
     }
     path = folder / "link.yaml"
     path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
     return path
+
+
+def _unrelated(dotted: bool) -> list[dict]:
+    """A table `a` with a column `b.c`: its name joins to the same `a.b.c` as the parent's."""
+    return (
+        [{"name": "a", "columns": [{"name": "b.c", "strategy": "passthrough"}]}] if dotted else []
+    )
 
 
 @pytest.mark.parametrize("command", ["validate", "run"])
@@ -66,12 +80,23 @@ def test_the_refusal_names_both_columns_and_the_way_out(
     path = _linked(tmp_path, parent=parent, child=child)
     result = runner.invoke(app, [command, str(path)])
     said = result.stdout + result.stderr
-    assert result.exit_code != 0, said
+    assert result.exit_code == 1, said
     if command == "run":  # `validate` shows the words, and the code only in its `--json`
         assert "declared_type_strategy_incompatible" in said, said
     assert "table 'c', column 'seen'" in said, said
     assert "column 'day' of table 'p'" in said, said
     assert "same output_format" in said and "neither" in said, said
+
+
+@pytest.mark.parametrize("command", ["validate", "run"])
+def test_a_dotted_name_elsewhere_does_not_stand_for_the_parent(
+    tmp_path: Path, command: str
+) -> None:
+    path = _linked(tmp_path, parent=True, child=False, dotted=True)
+    result = runner.invoke(app, [command, str(path)])
+    said = result.stdout + result.stderr
+    assert result.exit_code == 1, said
+    assert "same output_format" in said, said
 
 
 def test_the_way_out_works(tmp_path: Path) -> None:

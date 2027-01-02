@@ -52,7 +52,7 @@ def _where(place: ConfigPlace, exc: Exception, config: object) -> tuple[SafeText
     from decoy_engine import reasons
 
     linked = getattr(exc, "code", None) == reasons.plan.DECLARED_TYPE_STRATEGY_INCOMPATIBLE
-    if linked and (end := _link_end(read, config)) is not None:
+    if linked and (end := _link_end(read, place, config)) is not None:
         return place.where(), _link_text(*end)
     if place.column is None:
         place = replace(place, column=read)
@@ -63,18 +63,16 @@ def _where(place: ConfigPlace, exc: Exception, config: object) -> tuple[SafeText
     return place.where(), cast("SafeText", reads)
 
 
-def _link_end(reference: str, config: object) -> tuple[str, str] | None:
-    """The (table, column) that `reference` (`table.column`) names, when the config declares
-    exactly that pair. Only a declared pair is split, so a dot inside a name is never guessed."""
-    tables = config.get("tables") if isinstance(config, dict) else None
-    found = [
-        (entry["name"], column["name"])
-        for entry in tables or ()
-        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
-        for column in entry.get("columns") or ()
-        if isinstance(column, dict) and isinstance(column.get("name"), str)
-        if f"{entry['name']}.{column['name']}" == reference
-    ]
+def _link_end(reference: str, place: ConfigPlace, config: object) -> tuple[str, str] | None:
+    """The (table, column) the failing child column is declared against and that `reference`
+    (`table.column`) names. The parent is found through the child's own relationship, so a dot
+    inside another table or column name cannot stand for it."""
+    from decoy.cli.gate._config_rules import fk_parents
+
+    if not isinstance(config, dict) or place.table is None or place.column is None:
+        return None
+    declared = fk_parents(config).get((place.table, place.column), [])
+    found = [end for end in declared if f"{end[0]}.{end[1]}" == reference]
     return found[0] if len(found) == 1 else None
 
 

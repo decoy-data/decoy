@@ -586,11 +586,13 @@ def render_residual_pii(state: Any, findings: list[Any]) -> None:
         "Severity",
         "Strategy",
         "Same as source",
+        "Hit share",
         "Message",
         title="Residual PII findings",
     )
     for f in rows:
         rate = f.get("source_identity_rate")
+        share = f.get("match_rate")
         table.add_row(
             escape(str(f.get("table", "?"))),
             escape(str(f.get("column", "?"))),
@@ -598,6 +600,7 @@ def render_residual_pii(state: Any, findings: list[Any]) -> None:
             str(f.get("severity", "?")),
             escape(str(f.get("configured_strategy") or "-")),
             f"{rate:.2f}" if isinstance(rate, (int, float)) else "-",
+            f"{share:.0%}" if isinstance(share, (int, float)) else "-",
             escape(str(f.get("message", ""))),
         )
     state.console.print(table)

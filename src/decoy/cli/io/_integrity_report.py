@@ -30,7 +30,7 @@ import typer
 from decoy import operands
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, load_pipeline, read_config_bytes
-from decoy._safe_messages import atomic_write_text, label_of
+from decoy._safe_messages import atomic_write_text, label_of, name_text, render
 from decoy._safe_slots import name_slot, token_slot
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import RunLayout, shown_path
@@ -328,6 +328,32 @@ def post_scan_line(
     )
 
 
+_SURVIVOR_LINES = 5
+
+
+def survivor_lines(report: Mapping[str, Any]) -> list[str]:
+    """One line for each column where replaced rows still hold a detected source value, with the
+    engine's share (`match_rate`: hits over the covered cells that hold a value). It is not the
+    source identity rate, which the report table shows apart."""
+    found = [
+        f
+        for f in report.get("residual_pii") or ()
+        if isinstance(f, dict)
+        and f.get("severity") == "fail"
+        and f.get("source_compared")
+        and isinstance(f.get("match_rate"), (int, float))
+    ]
+    lines = [
+        f"Post-scan: table {render(name_text(str(f.get('table'))))}, column "
+        f"{render(name_text(str(f.get('column'))))}: {f['match_rate']:.0%} of the covered cells "
+        f"still hold a {f.get('detector_id')} value from the source."
+        for f in found[:_SURVIVOR_LINES]
+    ]
+    if len(found) > _SURVIVOR_LINES:
+        lines.append(f"Post-scan: and {len(found) - _SURVIVOR_LINES} more such columns.")
+    return lines
+
+
 def print_post_scan(
     state: OutputState,
     report: Mapping[str, Any] | None,
@@ -339,6 +365,8 @@ def print_post_scan(
     if report is not None and state.mode is OutputMode.default:
         line = post_scan_line(report, destination, role_only=role_only)
         state.console.print(line, markup=False, soft_wrap=True)
+        for extra in survivor_lines(report):
+            state.console.print(extra, markup=False, soft_wrap=True)
 
 
 def _publish_blocked(
@@ -404,6 +432,8 @@ def blocked_run(
         if state.mode is not OutputMode.json:
             line = post_scan_line(report, written, role_only=True)
             state.err_console.print(line, markup=False)
+            for extra in survivor_lines(report):
+                state.err_console.print(extra, markup=False)
         if failed is not None:
             state.err_console.print(
                 warn("warning:"), f"{INTEGRITY_WRITE_FAILED}: {failed}", markup=False
@@ -490,6 +520,7 @@ __all__ = [
     "report_detectors",
     "report_file",
     "run_report",
+    "survivor_lines",
     "write_failed_text",
     "write_run_report",
 ]
