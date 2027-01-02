@@ -63,7 +63,7 @@ has the type of that number, `int64` or `float64`. A job that holds its tables i
 
 The two columns of a link write the key the same way. In a YAML pipeline, both have the same
 `output_format`, or neither has one. If only one has it, or the two differ, `decoy validate` and
-`decoy run` refuse the job and name the child column and the parent column. In this pipeline only
+`decoy run` refuse the job and name the child column and the parent column, where their names can be shown. In this pipeline only
 `parents.day` has one (an excerpt: the sources, targets and settings are left out):
 
 ```yaml

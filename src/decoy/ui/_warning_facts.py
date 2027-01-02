@@ -35,4 +35,6 @@ def share_text(rate: float) -> str:
     if rate >= 1:
         return "100%"
     percent = rate * 100
-    return "less than 1%" if percent < 1 else f"{min(round(percent), 99)}%"
+    if percent < 1:
+        return "less than 1%"
+    return "more than 99%" if percent >= 99.5 else f"{round(percent)}%"

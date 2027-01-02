@@ -122,7 +122,14 @@ def test_a_failed_finding_of_the_ordinary_scan_gets_no_survivor_line() -> None:
 
 
 @pytest.mark.parametrize(
-    "rate,said", [(0.001, "less than 1%"), (0.999, "99%"), (0.25, "25%"), (1.0, "100%")]
+    "rate,said",
+    [
+        (0.001, "less than 1%"),
+        (0.999, "more than 99%"),
+        (0.99, "99%"),
+        (0.25, "25%"),
+        (1.0, "100%"),
+    ],
 )
 def test_a_small_or_a_near_total_share_is_never_rounded_to_a_false_one(
     rate: float, said: str
