@@ -17,6 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.ui.theme import DECOY_THEME
 from tests.e2e.integrity._fixtures import default_report, ner_report, write_pipeline
 from tests.keyed_secret import secret_env
 
@@ -47,7 +48,7 @@ def _survivor_error() -> Exception:
 
 def _project(tmp_path: Path) -> tuple[Path, Path]:
     cfg = write_pipeline(tmp_path, post={"integrity": True})
-    rows = tmp_path / "set-aside.jsonl"
+    rows = tmp_path / "masked" / "set-aside.jsonl"
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     raw["quarantine"] = {"enabled": True, "output_path": str(rows), "triggers": ["mask_error"]}
     cfg.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
@@ -101,7 +102,7 @@ def test_the_report_table_shows_the_share_apart_from_the_source_rate() -> None:
     from decoy.ui.summary import render_residual_pii
 
     out = io.StringIO()
-    state = SimpleNamespace(console=Console(file=out, width=200))
+    state = SimpleNamespace(console=Console(file=out, width=200, theme=DECOY_THEME))
     render_residual_pii(state, _survivor_error().report["residual_pii"])
     text = " ".join(out.getvalue().split())
     assert "Hit share" in text and "25%" in text and "0.20" in text, text
