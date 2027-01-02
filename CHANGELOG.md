@@ -18,6 +18,12 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **Engine 0.28.38.** More linked jobs run, and the output check judges each table once.
+  - A linked job with a declared `string`, `integer` or `date` type on a column that is not a key, or a `redact` column with a number as its replacement, now writes as the run goes instead of holding every table. A column that is empty in every row and redacted with a number is written with the type of that number in a Parquet file.
+  - A linked job that no bounded route can run, and whose size the engine cannot confirm, is no longer refused. It runs with the `memory_may_not_fit` line. A single input table that is larger than the memory limit is still refused before it is read.
+  - With `post_scan.integrity` on, a date column with an `output_format`, or a number such as `007`, that a mask wrote back as the source spelled it stops the run. A run the check stops leaves no file of set-aside rows.
+  - `decoy unmask` and the check before a run treat a column with a composite provider as replaced, whatever its `strategy` says.
+  - The warning for short spans in `text_mask` shows the count of each detector once. `--json` keeps the count of every detector as `spans.<detector>`.
 - **A link whose two columns write the key in different ways is refused (engine 0.28.38).** **Breaking:** when the parent column and the child column of a relationship do not declare the same `output_format`, or only one of them does, `decoy validate` and `decoy run` exit 1 with `declared_type_strategy_incompatible` and name both columns. Give both columns the same `output_format`, or give neither one.
 - **`decoy ci` names the withheld-number warning.** The finding for a `statistical` column on a number column that `decoy fit` withheld has the rule id `validate.statistical_numeric_range_only`. It was `validate.unknown_code`, so the fingerprint of that finding changes once.
 - **A forced stop during clean-up exits with the first signal's code.** When a run is stopped by SIGTERM (or SIGHUP) and two more Ctrl-C end its clean-up, the exit code is 143 (129), not 130.
