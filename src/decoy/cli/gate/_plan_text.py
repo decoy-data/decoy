@@ -169,6 +169,18 @@ def _fix(code: object) -> SafeText | None:
                 "accept orphaned child rows, or set the edge direction to 'both' or 'upward'."
             ),
         )
+    if code in (
+        reasons.plan.STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED,
+        reasons.plan.STATISTICAL_REAL_NUMBERS_NOT_ALLOWED,
+    ):
+        return cast(
+            "SafeText",
+            SafeText.const(
+                " The snapshot keeps real values for this column. Add `allow_real_categories: "
+                "true` to the column (the output may then repeat values from the source file), or "
+                "give it another type (decoy explain generation)."
+            ),
+        )
     if code == reasons.plan.DATE_SHIFT_REQUIRES_DATE_FORMAT:
         return cast(
             "SafeText",

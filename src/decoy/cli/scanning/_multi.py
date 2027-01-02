@@ -319,8 +319,6 @@ def resolve_sources(
 
 
 def _layout(layout: Locator | list[dict] | None, spelling: ScanSpelling) -> dict:
-    """The fixed-width layout a scan reads with: its columns, and `exact_record_width` when a
-    layout file sets it (true or false; left out it is unset, as in a pipeline)."""
     if layout is None:
         raise ScanUsageError(*_scan_text.layout_required(spelling.api))
     if isinstance(layout, Locator) and not layout.path.exists():

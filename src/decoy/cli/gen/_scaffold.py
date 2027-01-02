@@ -90,10 +90,10 @@ def placeholder_notice(columns: list[str]) -> str:
 def notice_for(columns: list[str], config: Path) -> str:
     """The text for the CLI output and the YAML header. Names only, never values."""
     return (
-        f"column(s) {_quoted(_shown(columns))} hold category values from the CSV. {config} is written, "
-        "but `decoy run` refuses it until you add `allow_real_categories: true` to those "
-        "columns (the output may then repeat CSV values) or change their type "
-        "(decoy explain generation)."
+        f"column(s) {_quoted(_shown(columns))} hold real values from the CSV (category labels or "
+        f"exact numbers). {config} is written, but `decoy run` refuses it until you add "
+        "`allow_real_categories: true` to those columns (the output may then repeat CSV values) "
+        "or change their type (decoy explain generation)."
     )
 
 
@@ -163,15 +163,20 @@ def build_config(
 def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     """Run the pre-run gate on the candidate config against the staged snapshot.
 
-    Returns the columns that only need the real-categories opt-in (the gate's structured
-    finding: the engine's `STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED`, column from its config
-    path). Any other error raises `ScaffoldInvalid`.
+    Returns the columns that only need the real-values opt-in (the gate's structured
+    finding: the engine's `STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED` or
+    `STATISTICAL_REAL_NUMBERS_NOT_ALLOWED`, column from its config path). Any other error raises `ScaffoldInvalid`.
 
     The staged file is the sibling layout: it sits beside the destination, owner-only, and
     holds the exact bytes about to be published. The copy of the config the gate reads names
     it by absolute path; the published config names the snapshot relative to itself.
     """
-    from decoy_engine.reasons.plan import STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED as opt_in_code
+    from decoy_engine.reasons.plan import (
+        STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED,
+        STATISTICAL_REAL_NUMBERS_NOT_ALLOWED,
+    )
+
+    opt_in_codes = (STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED, STATISTICAL_REAL_NUMBERS_NOT_ALLOWED)
 
     from decoy.cli.gate import GateRoute, run_gate_on_config
 
@@ -186,12 +191,13 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     opt_in = [
         (f.logical_path or f.lookup_text or "").removeprefix(prefix)
         for f in problems
-        if f.code == opt_in_code and (f.logical_path or f.lookup_text or "").startswith(prefix)
+        if f.code in opt_in_codes and (f.logical_path or f.lookup_text or "").startswith(prefix)
     ]
     others = [
         f
         for f in problems
-        if f.code != opt_in_code or not (f.logical_path or f.lookup_text or "").startswith(prefix)
+        if f.code not in opt_in_codes
+        or not (f.logical_path or f.lookup_text or "").startswith(prefix)
     ]
     if others:
         raise ScaffoldInvalid([_text.finding_text(f) for f in others])

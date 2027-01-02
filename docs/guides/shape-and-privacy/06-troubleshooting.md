@@ -102,6 +102,13 @@ A DP snapshot used without a `dp:` block gives this same error. Under a `dp:`
 block, `allow_real_categories` itself is refused
 (`dp_generate_allow_real_categories_unsupported`).
 
+### `statistical_real_numbers_not_allowed`
+
+A number column is sampling exact numbers from a plain snapshot. A plain fit keeps the numbers of
+a column with at most 30 different values, each on at least 10 rows. Either accept the disclosure
+with `allow_real_categories: true` on that column, or use a DP snapshot together with a
+`global_settings.dp` block. The fit summary names the columns that keep real values.
+
 ### `statistical_snapshot_values_redacted`
 
 A `statistical` category column, or a `condition_on` through it, points at a column the snapshot withheld. `decoy fit` flagged the column as sensitive, or the column had too few rows to keep any label held by 10 rows, so the snapshot kept no values. Fit on more rows, or re-run `decoy fit <source.csv> --has-header --include-values` (the file then holds real data), and set `allow_real_categories: true` on the column, or drop the column from the generate config. A DP release (`--epsilon`) needs a certified DP install.

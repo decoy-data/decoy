@@ -328,5 +328,14 @@ one.
 | `s3("bucket", "path/people.parquet", credentials: "name")` | An object on S3 |
 | `gcs("bucket", "path/people.csv")` | An object on Google Cloud Storage. For `s3` and `gcs` the name ends in `.csv` or `.parquet`, or the call says `format: csv` |
 
+A fixed-width source checks its lines. Unless the layout sets `exact_record_width`, a character
+that is not a space before the first column, between two columns or after the last one stops the
+run before anything is published, and the message names the table and the line. `start` and `width`
+count characters. A file whose lines all have the same length in bytes but not in characters is
+refused too, because it may be laid out by byte positions. Lines of a different length from the
+first line give one warning for the table. `exact_record_width: true` also requires every line to be
+exactly as wide as the layout, and `exact_record_width: false` turns these checks off. One byte order mark at the start of
+the file is removed. `decoy scan --layout` reads `exact_record_width` from the layout file.
+
 The language accepts `s3` and `gcs`, but `decoy run` refuses them as a source or target in this
 release. `decoy validate` can pass a file that `decoy run` then refuses.

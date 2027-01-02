@@ -191,7 +191,10 @@ counts for declared placeholder dates. A default fit can merge sparse years into
 ranges.
 
 The kept labels are real values, so a category column needs
-`allow_real_categories: true`.
+`allow_real_categories: true`. So does a number column whose snapshot keeps the numbers it saw:
+a plain fit keeps them for a column with at most 30 different values, each on at least 10 rows.
+`decoy fit` lists the columns that keep real values after its summary, and `decoy init --preset
+generate` names them in its notice. A number column fitted as a range of quantiles needs nothing.
 
 A withheld free-text column still generates. Its snapshot entry holds length
 statistics only, so `decoy run` writes filler text of those lengths.
@@ -267,7 +270,7 @@ to a new folder under `out/gen/`.
 |---|---|
 | `snapshot_file` | Required. Path to the snapshot. |
 | `source_column` | The snapshot column to sample from. Defaults to the column's own `name`. Set it when the generated name differs from the snapshot name. |
-| `allow_real_categories: true` | Required for a category column from a plain snapshot. You are confirming that real values will appear in the output. |
+| `allow_real_categories: true` | Required for a category column, and for a number column that keeps its exact numbers, from a plain snapshot. You are confirming that real values will appear in the output. |
 | `condition_on: other_col` | Pick this column's value based on another generated column. The pair must have been fitted with `--joint`. |
 | `null_probability` | Share of rows set to blank. With a snapshot that records cell formats it replaces the fitted blank rate; it is never added on top. See [blanks](#blanks). |
 | `other_mode` | What to do with the "other" count: `redistribute` (default, spread it over the top values) or `emit` (output the placeholder `__other__`). |

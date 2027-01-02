@@ -26,6 +26,7 @@ from decoy.cli.fit._args import (
     _parse_preserve_dates,
     _parse_rows,
 )
+from decoy.cli.fit._kept import print_joints_and_kept_values
 from decoy.cli.fit._warnings import fit_warning_records
 from decoy.cli.gen import (
     FIT_SAMPLE_SEED,
@@ -585,9 +586,7 @@ def fit(
             hint("hint:"),
             "use `distribution: fitted` on the reference column that points at the parent.",
         )
-    if snapshot["joints"]:
-        pairs = ", ".join("x".join(j["columns"]) for j in snapshot["joints"])
-        state.console.print(f"  joints captured: {pairs}")
+    print_joints_and_kept_values(state, snapshot, dp=epsilon is not None)
     if withheld:
         names = ", ".join(withheld)
         if snapshot.get("value_policy") != "raw":
