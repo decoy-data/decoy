@@ -446,36 +446,44 @@ is read from the folder you run this in, so use the absolute path of the origina
 (tmp="$(mktemp -d)" && trap 'rm -rf "$tmp"' EXIT && curl -LsSf https://trydecoy.com/cli/install.sh -o "$tmp/install.sh" && sh "$tmp/install.sh" uninstall)
 ```
 
-The uninstall deletes only what Decoy made, entry by entry, and never the whole folder.
+Do not run the uninstall while Decoy is running. It does not wait for a running job or an
+upgrade.
 
-**What it deletes.** In the install home (`~/.decoy`, or `DECOY_HOME`): the version folders that
-hold a Decoy bundle (and any half-extracted `.incoming.*` folder), the `current` link,
-`trust_state.json`, the lock files, the update-check file in `cache/`, the batch claim files in
-`locks/`, and `env` and `env.fish` when they hold the text the installer wrote. It also deletes
-the `decoy` launcher in `DECOY_BIN_DIR` (`~/.local/bin` by default), but only when that file is a
-link into the home or the small script the installer writes for it.
+The uninstall deletes only what Decoy made, entry by entry, and never the whole folder. The one
+sign that a folder holds a Decoy install is a bundle folder under `versions/` whose
+`manifest.json` is a regular file that names the bundle schema. Without one, the command says
+`no Decoy runtime in <folder>`, deletes nothing and exits 0. That is also what a repeat says
+after a finished uninstall.
+
+**What it deletes.** The `decoy` launcher in `DECOY_BIN_DIR` (`~/.local/bin` by default), only
+when it is a link to `current/decoy` or into one of those bundle folders, or a script that the
+installer or `decoy upgrade` wrote for this home. Then, in the install home (`~/.decoy`, or
+`DECOY_HOME`): `env` and `env.fish` when they hold the text the installer wrote, the regular
+files `trust_state.json`, `.install.lock`, `.settings.lock` and `cache/update-check.json`, the
+`.incoming.*` folders, the `current` link, and each bundle folder: its entries first, its
+manifest last, then the folder.
 
 **What it keeps.** `settings.json` (your `decoy setup` choices) and every other file or folder
-in the home, even inside `versions/`, `cache/` and `locks/`. A launcher that is not ours stays.
-The home folder itself is removed only when nothing is left in it. Otherwise the command lists
-each entry that stays. The uninstall never edits your shell startup files. It prints each file
-that still holds the line the installer added, with the exact line to delete; the line does
-nothing once `~/.decoy` is gone. If you ran `decoy --install-completion`, it also names the
-completion file (`~/.bash_completions/decoy.sh`, `~/.zfunc/_decoy` or
-`~/.config/fish/completions/decoy.fish`) and the startup line that loads it. It removes
-`decoy.fish` only if the installer wrote it and you did not change it. A PATH line you added by
-hand stays; remove it yourself.
+in the home, including a folder with the name of one of the files above and anything inside
+`versions/`, `cache/` and `locks/` that is not listed. A launcher that does not match stays. The
+home folder itself is removed only when nothing is left in it. Otherwise the command lists each
+entry that stays. The uninstall never edits your shell startup files. It prints each file that
+still holds the line the installer added, with the exact line to delete; the line does nothing
+once `~/.decoy` is gone. If you ran `decoy --install-completion`, it also names the completion
+file (`~/.bash_completions/decoy.sh`, `~/.zfunc/_decoy` or
+`~/.config/fish/completions/decoy.fish`) and, for bash and zsh, the startup line that loads it.
+Fish loads its completion file by itself. It removes `decoy.fish` in `conf.d` only if the
+installer wrote it and you did not change it. A PATH line you added by hand stays; remove it
+yourself.
 
-**When it refuses.** It checks the folder first and deletes nothing when `DECOY_HOME` is empty,
-is not a folder, is the root folder, your home folder or a folder that holds it, is the current
-folder or a folder that holds it (a link to any of these counts), has a newline in its name, or
-holds no sign of a Decoy install (a `current` link into `versions/`, `trust_state.json`, an
-install lock or a bundle manifest under `versions/`). When the folder is your home folder or the
-current folder and a Decoy install does sit in it, the message lists the exact entries to delete
-by hand.
+**When it refuses.** It deletes nothing and exits 1 when `DECOY_HOME` or `DECOY_BIN_DIR` is set
+but empty (unset means the default), has a newline in its name, cannot be resolved, or when a
+Decoy install sits in a folder that is your home folder, the current folder or a folder that
+holds either of them (a link to one of these counts). In the last case the message lists the
+exact steps to take by hand, the same ones the uninstall would have taken.
 
-You can run the uninstall again after an interruption: it removes the `current` link last, so a
-second run still finds the sign of an install.
+If the uninstall stops half way, run it again: the bundle folders go last, so the second run
+still finds the sign of an install and finishes.
 
 ## Install checks before anything is laid down
 
