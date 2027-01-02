@@ -535,16 +535,19 @@ def test_a_column_that_only_has_joint_cells_is_listed_without_the_consent_advice
     tmp_path: Path,
 ) -> None:
     pd.DataFrame(
-        {"a": [20 + (i % 60) for i in range(120)], "b": [100 + (i % 45) for i in range(120)]}
+        {
+            "city": ["Austin", "Boston", "Denver", "Eugene"] * 30,
+            "age": [20 + (i % 60) for i in range(120)],
+        }
     ).to_csv(tmp_path / "people.csv", index=False)
 
-    payload = json.loads(_fit(tmp_path, "--joint", "a,b", "--json").stdout)
+    payload = json.loads(_fit(tmp_path, "--joint", "city,age", "--json").stdout)
 
-    assert payload["real_values_kept"], payload
-    assert set(payload["real_values_kept"]) >= set(payload["allow_real_categories_needed"])
-    assert payload["allow_real_categories_needed"] == [], payload
-    text = _flat(_fit(tmp_path, "--joint", "a,b").output)
-    assert "real values kept for:" in text and "To generate from" not in text
+    assert payload["real_values_kept"] == ["city", "age"], payload
+    assert payload["allow_real_categories_needed"] == ["city"], payload
+    text = _flat(_fit(tmp_path, "--joint", "city,age").output)
+    assert "real values kept for: city, age." in text
+    assert "To generate from city, add" in text and "from city, age" not in text
 
 
 def test_a_name_the_display_rule_refuses_is_not_printed_by_the_fit_lists(tmp_path: Path) -> None:

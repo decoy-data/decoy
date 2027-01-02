@@ -397,8 +397,9 @@ def _gap_fixture(tmp_path: Path, exact: object = "unset") -> tuple[Path, Path]:
     return data, path
 
 
+# The table of a scan is named from the file the user typed, so the display rule withholds it.
 GAP_SAID = (
-    "Table 'gap', line 2: a character that is not a space is before the first column, between "
+    "Table '<withheld>', line 2: a character that is not a space is before the first column, between "
     "two columns or after the last one. Fix the line, declare the field as a column in "
     "`layout`, or set `exact_record_width: false` in `layout`."
 )
