@@ -14,9 +14,12 @@ Status: record
 
 This log keeps the last 30 days. Older entries are behind the tag `docs-history-2026-12`, in [this file at the tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
+## 2027-01-02
+
+- Row MEMORY-CHECK closed (2027-01-02). When a job holds its data and its estimated need may not fit, `decoy run` prints one line with the two sizes, and the run goes on. The line is also the warning `memory_may_not_fit` in `--json`, the run result and the run card; `decoy run --explain-plan` shows the estimate without running the job, and `decoy validate` gives the warning for Parquet sources. Most jobs get the line before the engine reads the data; the memory section of the first-pipeline guide names the reads that can come before it. Linked jobs that used to be refused because their size could not be confirmed now run, with the line when the fit stays unconfirmed. Still refused: a single input table that is larger than the memory limit, where its size can be established before it is read, and a key cycle whose proven size is over the limit; the other refusal rules are unchanged. The figure is an estimate. CLI #835 and #841.
+
 ## 2027-01-01
 
-- Row MEMORY-CHECK closed (2027-01-02). When a job holds its data and may need more memory than the computer or container has, `decoy run` says so before the engine reads it: `Memory: this job may need about 4.6 GB and this computer has 8.0 GB. The run goes on, but it may be stopped before it ends.` The line is also the warning `memory_may_not_fit` in `--json`, the run result and the run card. `decoy run --explain-plan` shows it without running the job, and `decoy validate` gives the same sentence for Parquet sources, whose row counts it can take without reading the data. It gives none for a table with `filter`, added or dropped columns, `sort`, `limit` or removing duplicates. The validate warning changes no exit code, `--fail-on-warning` included. A linked job that no bounded route can run, and whose size estimate does not confirm that it fits, runs with the line. That includes a token vault, a transform on a table that is read lazily and a size that could not be worked out (engine 0.28.36 to 0.28.38). This needs a known memory limit, a job whose tables the engine reads itself and the size estimate switched on, which is the default. Refused: a single input table that is larger than the memory limit where that can be seen before it is read (the engine's text, exit 3), and a key cycle over lazily read tables whose proven size together is over the limit. A job that supplies its own table loader (library use), one with the size estimate off and one with no known limit are refused as before. The size cannot always be known, and the figure is an estimate: text is priced in characters where it may take more bytes, a mixed generate-and-mask job and a sequential job without a sink are not priced for the output they keep, and the line can come after the copy that a resident transform makes. A pre-scan sample, a `--duckdb-source` snapshot and the one read of a job with a filter or other transform can happen before the line. The guide's memory section says the same. CLI #835 and #841.
 - Row TABLE-OPS-CHUNKED closed (2027-01-01). A plain `decoy run` of one table with `filter`, `derive`, `drop_column`, `limit` or `dedupe` on named columns runs in chunks when the same table without these steps would, and writes the same output (tested with CSV and Parquet). The columns the steps name are still read whole, so memory grows with them. These run as a whole table: a filter that keeps no row, `sort`, `dedupe` on all columns, a column of very long text (`large_string`), a Parquet file whose pandas footer holds more than a plain record of its columns (a stored index, for example) and an expression whose columns cannot be read. Setting bad rows aside in chunks is row QUARANTINE-CHUNKED (0.1.1), and the output check and the fidelity report are CHECKS-CHUNKED (0.1.3). A cloud target, a token vault and the post-scan gate keep the whole table in memory, as for any job. In a filter job over 1.5 million rows and 15 columns on a Mac the peak was 1,294 MiB in chunks and 4,380 MiB with the whole table. Slices: engine #1217 (release 0.28.36), CLI #834.
 - Row SUM-TYPE closed (2027-01-01). `sum`, `mean`, `min` and `max` of `derived_aggregate` need a column type they can calculate with: `sum` and `mean` take numbers, `min` and `max` also dates. Without one, `decoy validate` or `decoy run` refuses the job, publishes nothing and shows an example of the type to declare. For generated text, only the run can tell. A whole-number `sum` past the 64-bit range is refused too, and `count` takes every column. Slices: engine #1212 (release 0.28.34), CLI #831.
 
@@ -803,60 +806,3 @@ Merges added to the log on 2026-12-04 (second batch, newest first):
 - **Engine #888 (2026-12-01, `cf8c459ad`):** DATE-SHIFT-FORMAT S1: `date_shift` on a text column with mixed UTC offsets shifts each cell in its own offset. Before, one offset applied to the whole column and moved some cells by the wrong number of hours.
 - **Engine #887 (2026-12-01, `5badc44b9`):** DATE-RANGE-SENTINEL S5: the date-range check reads every declared source schema before a run starts. A date column that a date strategy cannot compute is refused up front on every route that reads source dates.
 - **CLI #445 (2026-11-29, `19204b9af`):** DECOY-LANG S5: new commands `decoy fmt` and `decoy convert`. `fmt` prints a `.decoy` file in its standard layout, with `--write` and `--check`. `convert` turns `.decoy` into YAML and back. A new output file is owner-only (0600).
-
-## 2026-12-02: CHUNKED-STRUCT closed, ROUTE-LABEL-TRUTH 1b-ii-b, F26 E3b-1, GEN-STREAM-ALL S3a-1 and GSA-TYPE-FIX, PROP-SURFACE W0d, DELIV C5, COLUMN-SHAPE-RULE C2, DECOY-LANG S6, FPE-CHECKSUM-NATIVE S3, UPGRADE-KEY UK1b
-
-One row closed: CHUNKED-STRUCT (engine #754, CLI #387). Rows moved:
-
-- ROUTE-LABEL-TRUTH (1b-ii-b): engine #897 (2026-12-02) makes `route_summary` name the first decline per table and the backends that ran.
-- F26 (row 74, E3b-1): engine #898 (2026-12-02) adds `sweep_scratch(apply=False)`, a preview of a scratch arena sweep. The apply arm (E3b-2) is left.
-- GEN-STREAM-ALL (S3a-1): engine #900 (2026-12-02) streams simple `statistical` columns with the same output bytes. GSA-TYPE-FIX: engine #903 (2026-12-02) gives every route the declared Arrow type.
-- FPE-CHECKSUM-NATIVE (S3): engine #906 (2026-12-02) runs pan and NPI text_mask spans on the native FPE kernel.
-- UPGRADE-KEY (UK1b): CLI #474 (2026-12-02) adds the key rotation resolver.
-- CHUNKED-STRUCT: closed. CLI #387 (2026-11-29) holds the e2e test; engine #754 (2026-11-22) holds the fix.
-- PROP-SURFACE (row 24zj, W0d): engine #901 (2026-12-02) adds a static check that the public census sees every package and `__all__` name. Tests only.
-- PRE-SCAN-RUN (C1, C1m, C2): `decoy run` and `decoy.mask()` run the declared `pre_scan` at the start. When the pre-scan finds a flagged column that is not masked, `on_findings: fail` stops masking before masked output is published and `decoy run` exits 4. In `decoy.mask()` it raises `PreScanBlockedError`. The docs and language tests land with it.
-- CLI delivery (row 61, C5): CLI #472 (2026-12-02) withholds a plain run on the engine's post-scan gate rule, as samples already do.
-- COLUMN-SHAPE-RULE (C2): CLI #473 (2026-12-02) adds the `as <shape>` clause to `.decoy` column rules.
-- DECOY-LANG (S6, INIT-SCAN-SCAFFOLD C5b): CLI #471 (2026-12-02) makes `decoy init --preset` and `decoy show template` write `.decoy` text by default.
-
-Other merges:
-
-- **Engine #902 (2026-12-02):** makes main green after #893 and stops the Faker lock timeout. Test only.
-- **Engine #904 (2026-12-02):** fixes the cross-lane decline test on the companion lane. Test only.
-- **Engine #909 (2026-12-02):** drops impossible positional named-field cases from a safe_output test. Test only.
-- **Engine #916 (2026-12-02):** the native shadow tests for `date_shift` and `bucket_perturb` call the native ops with a production partition. Far dates moved from the parity corpora into refusal tests, and both sides must refuse the same count. Test only (DATE-RANGE-SENTINEL).
-- **Engine #914 (2026-12-02):** `decoy_engine` exports `FileAccessDenied` and `FileAccessUnavailable` from the root, the same objects as in `decoy_engine.fileaccess` (PROP-SURFACE W0e).
-- **Engine #910 (2026-12-02):** text columns travel as several Arrow chunks through the masking routes, so a text column past the 2 GiB string-offset limit no longer fails. Output bytes are unchanged when the text fits (TEXT-REDACT-RUST-SPLICE S1t).
-- **Engine #905 (2026-12-02):** `run_mask_chunked` with no `native_threads` uses the usable cores, as `run_pipeline` does. Pre-GA breaking: the default was one thread (NATIVE-THREADS-DEFAULT S1).
-- **Engine #911 (2026-12-02):** the native companion version is 0.2.0, so a `native-v0.2.0` tag passes the release check (ROUTE-LABEL-TRUTH N-ver).
-- **Engine #882, #887, #888, #891, #880 (2026-12-01):** DATE-RANGE-SENTINEL S1 refuses a date a date strategy cannot compute (`date_outside_strategy_range`, unless the column lists it in `preserve_values`); S5a-1b judges every declared source schema before a run starts (#887); a text column that mixes UTC offsets shifts each cell in its own offset (#888); #891 and #880 align tests with the refusal.
-- **CLI #463 (2026-12-01):** VALIDATE-SUBSET-EDGES closed. `decoy validate` and `decoy run` refuse a subset `follow` that names a link the config does not declare.
-
-Later merges on 2026-12-02 (evening CST, recorded 2026-12-03). Rows moved:
-
-- PRE-SCAN-RUN: C1 and C1m merged; C2 (docs) is still open. CLI #466 (2026-12-01, `eebaa30fb`) runs the pre-scan before any source read. CLI #484 (2026-12-02, `6a65fd466`, C1m) makes `decoy.mask()` run the declared pre-scan too and exports the pre-scan errors from the `decoy` package.
-- UPGRADE-KEY (UK1c): CLI #475 (2026-12-02, `2b5e6d81f`) makes `decoy upgrade` and local activation refuse with a named reason when the release key has rotated, been revoked or does not match. UK1d: CLI #476 (2026-12-02, `5e5397640`) adds `install.sh --replace`, the recovery for a key or format change. It deletes nothing.
-- ROUTE-LABEL-TRUTH (2-cli-a): CLI #479 (2026-12-02, `e1a4fc54c`) removes the CLI's copy of the native route rules, so the engine alone decides. Breaking: `validate preflight --json` no longer has `native_eligibility`.
-- 63a RUN-STREAM (S1a): CLI #481 (2026-12-02, `4ccf6c876`) adds `TargetSink` over the engine's `DeliverySink`. The production run path does not call it yet. A nested relative target under `--chunked` now makes its folder first.
-- PERF-GUIDE (S3b): CLI #482 (2026-12-02, `183449fa4`) adds result guards to every benchmark check except the subset ones. S3a-2: CLI #485 (2026-12-02, `bc07fd5ac`) adds the release entry of the campaign. Dev-only, not shipped.
-- NONFK-OOM (C1-docs): CLI #421 (2026-12-02, `0b8b9f51c`) names `nonfk_full_frame_capacity_exceeded` under exit 5 in the docs. No code change.
-- CODE-SET-NATIVE (S2): engine #912 (2026-12-02, `d2ac002e9`) keeps `code_set` on the out-of-core route only for sources proven to be text or null-free integers. Other sources decline with `runtime/out_of_core_code_set_source_not_text` on `auto` and are refused before any write on a forced run.
-- GEN-STREAM-ALL (S3a-2): engine #917 (2026-12-02, `716dc8761`) streams null-masked, conditioned, string and bool statistical columns and the fidelity sample. S3b: engine #918 (2026-12-02, `b257ed27f`) streams cross-table `inherit` columns.
-- DATE-SHIFT-TYPED (S1b-2 and S1b-2b): engine #915 (2026-12-02, `aba3db69c`) lets read-only consumers (scan, profile, checks, fidelity) read dates and times outside the nanosecond range widened and exact. `widened_columns` is exported from the engine root. The pandas floor moves from 1.5 to 2.0.
-- F26 (row 74, E3b-2): engine #919 (2026-12-02, `1a7ee682c`) makes `sweep_scratch(apply=True)` remove dead scratch arenas and report each as `removed` or `failed`. A live arena, another user's arena and a folder without a valid marker are left alone.
-- DATE-RANGE-SENTINEL (S2): engine #921 (2026-12-02, `67c47d59a`) lets `date_shift` take `preserve_values` together with `group_by`. S5a-1c: engine #920 (2026-12-02, `ff62b263f`) checks source dates before dedup, quarantine or a rewrite can drop the row that holds one.
-- **Engine #922 (2026-12-02, `9df135bc1`):** corrects nine points in `docs/execution-backends.md` to match the code (DOCS-LANE). Docs only.
-
-Merges added to the log on 2026-12-04:
-- **CLI #483 (2026-12-02, `f72d61fde`):** roadmap update for the 2026-12-02 decisions: pandas is the proof of concept, not the contract, and completion moves to early 2027. Docs only.
-- **CLI #486 (2026-12-02, `dd7fd6111`):** PRE-SCAN-RUN C2: the docs and language pins describe the pre-scan run and its exit code 4.
-- **CLI #487 (2026-12-02, `f2ca77d21`):** Evening roadmap update for 2026-12-02. Docs only.
-- **Engine #881 (2026-12-02, `f5c14d87e`):** TEST-SPEED: `GATES_LOG_DIR` lets gate logs live outside the test TMPDIR. Dev only.
-- **Engine #923 (2026-12-02, `5605bb385`):** PROP-FALLBACK E-F2: the unified native slice reroutes to the oracle only on named errors, and a refusal carries the oracle's error text.
-- **Engine #924 (2026-12-02, `a8afeaacb`):** TYPE-ROUNDTRIP S0: a round-trip matrix runs every mask strategy over every source type on each route and records the drift baseline. Test only.
-- **Engine #925 (2026-12-02, `1221d5b11`):** ORACLE-SPEC OS-1: the docs define correct output by a written rule per mask strategy, not by the pandas route. Docs only.
-- **Engine #926 (2026-12-02, `e205b57b3`):** FAKER-MIGRATE S2: Faker moves from 40.23.0 to 40.54.0, with the output lock rewritten.
-- **Engine #927 (2026-12-02, `554ba5a8c`):** Engine release 0.28.7 (tag `v0.28.7`).
-- **Engine #928 (2026-12-02, `fe8ad0754`):** ORACLE-SPEC: the test-flight golden fingerprints record a data-only digest, so a re-record cannot hide a value change behind a schema change. Test only.
-- **Engine #930 (2026-12-02, `e68b94bd6`):** ORACLE-SPEC: a relationship job whose parent keys mask to different types stays off the out-of-core route on every auto path. Before, it could fail there.
