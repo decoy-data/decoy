@@ -45,8 +45,10 @@ def refusal_summary(exc: BaseException) -> SafeText:
     if isinstance(exc, PipelineValidationError) and str(exc.code) == str(
         reasons.runtime.CSV_MALFORMED
     ):
-        text = "the file starts with two byte order marks; save it again as UTF-8"
-        return cast("SafeText", SafeText.const(text))
+        return cast(
+            "SafeText",
+            SafeText.const("the file starts with two byte order marks; save it again as UTF-8"),
+        )
     return failure_text(exc)
 
 

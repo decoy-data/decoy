@@ -81,21 +81,9 @@ def _fixed_width(exc: Exception, names: dict[str, Any], overlong: bool) -> "Safe
     if line is None:
         return None
     counts = {"line": count_slot(line)}
-    if expected is not None and found is not None:  # a short line: no one column is at fault
+    if expected is not None and found is not None:  # a wrong length: no one column is at fault
         counts |= {"expected": count_slot(expected), "found": count_slot(found)}
-        return _typed(
-            SafeText.literal_template(
-                "Table '{table}', line {line}: the line has {found} characters and the layout "
-                "allows {expected}. Remove the extra characters, or correct the widths in "
-                "`layout`."
-                if overlong
-                else "Table '{table}', line {line}: the line has {found} characters and the "
-                "layout needs {expected}. Add the missing characters, or correct the widths in "
-                "`layout`.",
-                names=names,
-                counts=counts,
-            )
-        )
+        return _typed(_overlong(names, counts) if overlong else _short(names, counts))
     if column is None:
         return _typed(
             SafeText.literal_template(
@@ -111,6 +99,28 @@ def _fixed_width(exc: Exception, names: dict[str, Any], overlong: bool) -> "Safe
             names={**names, "column": name_slot(column)},
             counts=counts,
         )
+    )
+
+
+def _overlong(names: dict[str, Any], counts: dict[str, Any]) -> object:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.literal_template(
+        "Table '{table}', line {line}: the line has {found} characters and the layout allows "
+        "{expected}. Remove the extra characters, or correct the widths in `layout`.",
+        names=names,
+        counts=counts,
+    )
+
+
+def _short(names: dict[str, Any], counts: dict[str, Any]) -> object:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.literal_template(
+        "Table '{table}', line {line}: the line has {found} characters and the layout needs "
+        "{expected}. Add the missing characters, or correct the widths in `layout`.",
+        names=names,
+        counts=counts,
     )
 
 

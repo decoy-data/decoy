@@ -41,7 +41,7 @@ def test_two_byte_order_marks_are_named_by_fit(tmp_path: Path) -> None:
 
 
 def test_two_byte_order_marks_are_named_by_scan(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["scan", str(_marked(tmp_path)), "--json"])
+    result = runner.invoke(app, ["scan", "--has-header", str(_marked(tmp_path)), "--json"])
     assert result.exit_code == 1, result.output
     assert TWO_MARKS in " ".join(result.output.split())
     assert DATA_MARKER not in result.output
