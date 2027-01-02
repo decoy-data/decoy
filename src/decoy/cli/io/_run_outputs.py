@@ -19,8 +19,10 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from decoy._display import Loc
 from decoy.cli.io._batch import JOURNAL_NAME
 from decoy.cli.io._layout import (
+    contained_path,
     has_placed_output,
     is_placed_relative,
     names_a_file_inside,
@@ -28,7 +30,7 @@ from decoy.cli.io._layout import (
     side_file_name,
 )
 from decoy.cli.io._layout_errors import Label, Phrase
-from decoy.cli.io._pointer import lock_name
+from decoy.cli.io._pointer import lock_name, locked_leaf
 from decoy.cli.io._project import layout_files
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._side_lock import SideFile, resolved
@@ -240,13 +242,11 @@ _STAGE_SIBLING = re.compile(r"\._decoy_(?:publication_pending|delivery_slots)_[0
 # The verdict of a run that delivered nothing (`<run-id>.post-scan.json`), and the lock the
 # engine leaves beside it (`.<run-id>.post-scan.json.decoy-lock`).
 _REPORT_SUFFIX = ".post-scan.json"
-_LOCK_SUFFIX = ".decoy-lock"
 
 
 def _report_sibling(name: str) -> bool:
     """Whether `name` is the not-delivered report or its leaf lock, judged by the run-id rule."""
-    if name.startswith(".") and name.endswith(_LOCK_SUFFIX):  # the lock form has the leading dot
-        name = name[1:].removesuffix(_LOCK_SUFFIX)
+    name = locked_leaf(name) or name
     return name.endswith(_REPORT_SUFFIX) and is_run_id(name.removesuffix(_REPORT_SUFFIX))
 
 
@@ -255,3 +255,14 @@ def in_flight_name(name: str) -> bool:
     if name in layout_files("").standing:
         return True
     return is_run_id(name) or _STAGE_SIBLING.fullmatch(name) is not None or _report_sibling(name)
+
+
+def fixed_target_overwrites(config_dict: dict, directory: Path) -> list[tuple[str, Loc]]:
+    """`(table, location)` for each relative file target that already exists in `directory`."""
+    found: list[tuple[str, Loc]] = []
+    for location, raw in relative_outputs(config_dict):
+        if location.raw[0] == "targets" and is_placed_relative(raw):
+            placed = contained_path(directory, raw)
+            if placed is not None and placed.exists():
+                found.append((str(location.raw[1]), location))
+    return found

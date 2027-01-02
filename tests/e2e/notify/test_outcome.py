@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from decoy.cli.run import _context, _result
+from decoy.cli.run import _result, _warning_codes
 from tests.e2e.notify._servers import EMAIL, pipeline, run
 from tests.e2e.run_result.test_run_result import _model
 
@@ -52,7 +52,7 @@ def test_the_word_comes_from_the_exit(exit_code: int, word: str) -> None:
 def test_the_notify_codes_are_registered_warning_codes() -> None:
     from decoy import notify
 
-    assert set(notify._REASON_CODES.values()) <= _context.CLI_WARNING_CODES
+    assert set(notify._REASON_CODES.values()) <= _warning_codes.CLI_WARNING_CODES
 
 
 def test_a_full_warning_list_keeps_its_counts_beside_a_refused_mail(

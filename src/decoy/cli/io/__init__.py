@@ -151,6 +151,7 @@ from decoy.cli.io._pipelines import (
     looks_like_path,
     member_ref,
     out_dir_option,
+    owning_pipeline,
     parse_pipeline_token,
     path_problem,
     pipeline_argument,
@@ -170,21 +171,20 @@ from decoy.cli.io._placement import (
     OutputPlacement,
     Relative,
     ReportTarget,
-    fixed_target_overwrites,
     layout_failures,
     layout_issues,
     open_out_dir,
     output_over_source,
-    owning_pipeline,
+    planned_outputs,
     report_dest,
     resolved_output_collisions,
     result_not_replaceable,
 )
 from decoy.cli.io._placement import DeliveryRoot as DeliveryRoot
 from decoy.cli.io._placement import Split as Split
-from decoy.cli.io._placement import batch_folder as batch_folder
 from decoy.cli.io._placement import delivery_root as delivery_root
 from decoy.cli.io._placement import overlaps_root as overlaps_root
+from decoy.cli.io._pointer import is_lock_name as is_lock_name
 from decoy.cli.io._pointer import read_latest as read_latest
 from decoy.cli.io._project import (
     DECOY_DIR,
@@ -202,7 +202,13 @@ from decoy.cli.io._project import (
 from decoy.cli.io._published import Ledger as Ledger
 from decoy.cli.io._published import PublishedOutput as PublishedOutput
 from decoy.cli.io._run_id import is_run_id
-from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
+from decoy.cli.io._run_outputs import (
+    OutputKind,
+    RunOutput,
+    fixed_target_overwrites,
+    replaces_final,
+    run_outputs,
+)
 from decoy.cli.io._scan_set import (
     ScanSetFormatError,
     load_scan_set,
@@ -342,7 +348,6 @@ __all__ = [
     "VaultOrigin",
     "acquire_relation",
     "bare_report_config",
-    "batch_folder",
     "blocked_run",
     "check_csv_types",
     "check_declared_before_acquire",
@@ -374,6 +379,7 @@ __all__ = [
     "has_placed_output",
     "input_format",
     "is_absolute_local",
+    "is_lock_name",
     "is_placed_relative",
     "is_portable_component",
     "is_run_id",
@@ -416,6 +422,7 @@ __all__ = [
     "pipeline_name_for",
     "pipeline_option",
     "pipeline_source_facts",
+    "planned_outputs",
     "post_scan_members",
     "post_scan_record",
     "pre_scan_models",

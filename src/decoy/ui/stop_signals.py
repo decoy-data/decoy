@@ -228,7 +228,7 @@ def _further(signum: int, first: int) -> None:
     elif signum == signal.SIGINT:
         _further_ctrl_c += 1
         if _further_ctrl_c >= _FORCING:
-            os._exit(128 + signum)
+            os._exit(128 + first)
 
 
 def _end_now(waited: tuple[subprocess.Popen[str], int | None] | None, status: int) -> None:

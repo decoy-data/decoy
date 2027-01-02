@@ -14,8 +14,10 @@ from decoy.cli.gate._place import config_place
 from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import (
     CAPACITY_CHECK,
+    DECLARED_COLUMNS_CHECK,
     MEMORY_CHECK,
     PLAN_UNCOMPILABLE_CHECK,
+    SOURCE_UNREADABLE_CHECK,
     _PreflightAccumulator,
 )
 
@@ -182,7 +184,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         if exc.code != "capacity_source_unprofilable":
             raise
         acc.add_fail(
-            name="capacity.source_unreadable",
+            name=SOURCE_UNREADABLE_CHECK,
             message=_text.capacity_source_unparsed(exc.__cause__, exc),
             code=exc.code,
         )
@@ -194,7 +196,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         if line is None:
             raise
         acc.add_fail(
-            name="source.declared_columns",
+            name=DECLARED_COLUMNS_CHECK,
             message=line,
             location=config_place(getattr(exc, "path", None), raw).location,
             code=exc.code,

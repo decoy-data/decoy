@@ -24,10 +24,8 @@ import pytest
 from tests.ci_support import MANIFEST_NAME, ci_manifest, make_repo, write, write_clean_pipeline
 from typer.testing import CliRunner
 
-import decoy._config_file as config_file
 import decoy.cli.evidence as cli_evidence
 import decoy.cli.gate as cli_gate
-import decoy.cli.gate._layers as cli_gate_layers
 import decoy.cli.preflight as cli_preflight
 from decoy.ci.rule_codes import (
     EVIDENCE_KINDS,
@@ -247,19 +245,71 @@ def _preflight_function_defs() -> list[ast.FunctionDef]:
     ]
 
 
-def _cli_gate_codes() -> tuple[set[str], set[str]]:
-    """Codes `run_gate` attaches itself, and the f-string preflight check names."""
+# Gate findings whose code is not spelled in the CLI: it comes from the engine's reason registry,
+# from a pydantic error type, from the layout registry or from a caller's own variable. Each is
+# allowlisted through those sources; a new one fails here until it is named.
+_SUPPLIED_GATE_CODES = frozenset(
+    {
+        "str(runtime.SECRET_PROVIDER_UNKNOWN if unknown else runtime.BAD_SECRET_REF)",
+        "str(config_reasons.MASK_UNKNOWN_STRATEGY)",
+        "str(reasons.warning.LEAK_CHECK_COLUMN_NOT_CHECKED)",
+        "str(reasons.route.PROTECTED_QUARANTINE_UNAVAILABLE)",
+        "Loc.of('target', table, 'would_overwrite')",
+        "notice.code",
+        "problem.code",
+        "p.code",
+        "refusal.code",
+        "c.code or c.name",
+        "i.code",
+        "check.name",
+        "code",
+        "err_code",
+        "reason.rpartition('.')[2]",
+    }
+)
+
+
+def _gate_code_sites() -> tuple[set[str], set[str], set[str]]:
+    """Codes that every `GateFinding(...)` in `src/decoy` takes, the expressions it does not spell,
+    and the codes written out as a string literal.
+
+    A constant is resolved from the module that uses it, so a new producer in any file is read."""
+    import importlib
+
+    import decoy
+
+    root = Path(decoy.__file__).parent
     codes: set[str] = set()
+    supplied: set[str] = set()
+    spelled: set[str] = set()
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        module = None
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and _call_name(node) == "GateFinding"):
+                continue
+            arg = node.args[2] if len(node.args) > 2 else None
+            arg = arg or next((k.value for k in node.keywords if k.arg == "code"), None)
+            if arg is None:
+                continue
+            if isinstance(arg, ast.Name) and module is None:
+                dotted = ".".join(("decoy", *path.relative_to(root).with_suffix("").parts))
+                module = importlib.import_module(dotted.removesuffix(".__init__"))
+            value = getattr(module, arg.id, None) if isinstance(arg, ast.Name) else None
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                codes.add(arg.value)
+                spelled.add(arg.value)
+            elif isinstance(value, str):
+                codes.add(value)
+            else:
+                supplied.add(ast.unparse(arg))
+    return codes, supplied, spelled
+
+
+def _cli_gate_codes() -> tuple[set[str], set[str]]:
+    """Codes a gate finding spells, and the f-string preflight check names."""
+    codes, _, _ = _gate_code_sites()
     templates: set[str] = set()
-    for node in ast.walk(_module_tree(cli_gate_layers)):
-        if isinstance(node, ast.Call) and _call_name(node) == "GateFinding":
-            if len(node.args) > 2 and isinstance(node.args[2], ast.Constant):
-                codes.add(node.args[2].value)
-    # The gate's `yaml.*` findings carry the loader's codes: `ConfigFileError("<code>", ...)`.
-    for node in ast.walk(_module_tree(config_file)):
-        if isinstance(node, ast.Call) and _call_name(node) == "ConfigFileError":
-            if node.args and isinstance(node.args[0], ast.Constant):
-                codes.add(node.args[0].value)
     gate_checks = {
         "_check_source_files",
         "_check_target_overwrite",
@@ -507,15 +557,35 @@ def test_every_pydantic_error_type_is_allowlisted() -> None:
 
 def test_every_cli_gate_code_and_preflight_template_is_allowlisted() -> None:
     codes, templates = _cli_gate_codes()
-    assert {"yaml.parse_error", "missing_extra", "compile.needs_profile"} <= codes
-    assert {"yaml.not_utf8", "yaml.empty", "yaml.not_mapping"} <= codes
-    assert {"lang.not_utf8", "lang.empty"} <= codes
+    assert {"compile.needs_profile", "statistical_numeric_range_only"} <= codes
     assert sorted(codes - validation_codes()) == []
     assert templates, "the preflight scan found no templated check names"
     for template in templates:
         emitted = rule_code(template.format(CANARY), validation_codes())
         assert emitted != UNKNOWN_CODE, template
         assert CANARY not in emitted, template
+
+
+def test_a_gate_finding_code_not_spelled_in_the_cli_is_a_known_source() -> None:
+    _, supplied, _ = _gate_code_sites()
+    assert sorted(supplied - _SUPPLIED_GATE_CODES) == []
+    assert _SUPPLIED_GATE_CODES <= supplied, "a listed expression no longer exists"
+
+
+def test_no_registered_gate_code_is_spelled_in_a_finding() -> None:
+    from decoy._text_codes import CLI_GATE_CODES
+
+    _, _, spelled = _gate_code_sites()
+    assert sorted(spelled & CLI_GATE_CODES) == []
+
+
+def test_the_gate_owns_every_code_the_cli_allowlist_adds() -> None:
+    from decoy._text_codes import CLI_GATE_CODES
+
+    assert {
+        "statistical_numeric_range_only",
+        "yaml.parse_error",
+    } <= CLI_GATE_CODES
 
 
 def test_every_evidence_issue_kind_is_allowlisted() -> None:

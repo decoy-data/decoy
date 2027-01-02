@@ -3,10 +3,31 @@
 from __future__ import annotations
 
 from collections.abc import Collection
-from typing import Any
+from typing import Any, NamedTuple
 
 _NOT_COMPARED = "strategy 'passthrough': not compared with the source."
 _COMPARED = "strategy 'passthrough': compared with the source by another check."
+
+
+class Uncompared(NamedTuple):
+    """The passthrough columns no check compared with the source."""
+
+    passed: int  # findings that had passed and now say nothing was compared
+    shown: int  # every passthrough finding that says so: the terminal line counts these
+
+
+def tally(report: dict[str, Any], uncompared: Uncompared) -> None:
+    """Set the four totals from the findings, once, after every check has added its own."""
+    from decoy_engine.verification.postmask import severity_counts
+
+    found = (
+        finding["severity"]
+        for bucket in ("residual_pii", "fk_preservation", "policy_validation")
+        for finding in report.get(bucket) or ()
+    )
+    counts = severity_counts(found)
+    report["pass_count"] = counts[0] - uncompared.passed
+    report["warning_count"], report["fail_count"], report["error_count"] = counts[1:]
 
 
 def note_rows(
@@ -17,25 +38,30 @@ def note_rows(
     *,
     compared: Collection[str] = (),
     subset_declared: bool = False,
-) -> None:
-    """Say which passthrough columns no check compared, record a changed row count, and judge an
-    output that lost every row: a fail, or a warning when the pipeline declares a subset."""
+) -> Uncompared:
+    """Say which passthrough columns no check compared, record a changed row count, and add the
+    finding for an output that lost every row: a fail, or a warning when the pipeline declares a
+    subset. The totals are `tally`'s: this only adds findings."""
     findings = list(report.get("policy_validation") or [])
+    passed = shown = 0
     for finding in findings:
         if finding.get("strategy") != "passthrough":
             continue
         if finding.get("column") in compared:
             finding["message"] = _COMPARED
-        elif finding.get("severity") == "info":
+            continue
+        shown += 1
+        if finding.get("severity") == "info":
             finding["message"] = _NOT_COMPARED
-            report["pass_count"] = int(report.get("pass_count") or 0) - 1  # nothing was passed
+            passed += 1  # nothing was passed
         else:  # a row count or a missing column: the finding stands, and nothing was compared
             finding["message"] = f"{finding.get('message')} {_NOT_COMPARED}"
+    uncompared = Uncompared(passed, shown)
     if source_rows == output_rows:
-        return
+        return uncompared
     report["row_counts"] = {"source": source_rows, "output": output_rows}
     if output_rows:
-        return
+        return uncompared
     message = f"the output has no rows; the source has {source_rows}."
     if subset_declared:
         message += " The pipeline declares a subset, so an empty selection can be meant."
@@ -47,13 +73,7 @@ def note_rows(
         "message": message,
     }
     report["policy_validation"] = [*findings, lost]
-    count = "warning_count" if subset_declared else "fail_count"
-    report[count] = int(report.get(count) or 0) + 1
-
-
-def not_compared_columns(report: dict[str, Any]) -> int:
-    findings = report.get("policy_validation") or []
-    return sum(str(finding.get("message")).endswith(_NOT_COMPARED) for finding in findings)
+    return uncompared
 
 
 def lost_rows_line(report: dict[str, Any]) -> str | None:

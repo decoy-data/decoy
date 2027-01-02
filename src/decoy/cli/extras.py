@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 from decoy import _mask_secret_guidance
 from decoy._safe_messages import SafeMessageError, message_of, store_text
+from decoy._text_codes import MISSING_EXTRA
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -164,10 +165,6 @@ _CLOUD_ENDPOINT_MODULE: dict[str, str] = {t: module for t, (module, _) in _CLOUD
 CLOUD_KEY_FIELD: dict[str, str] = {t: field for t, (_, field) in _CLOUD_ENDPOINTS.items()}
 # The source and target `type` values that name a remote endpoint, from the one registry above.
 CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
-
-
-# The finding code the gate gives this refusal.
-CLOUD_ENDPOINT_UNSUPPORTED = "cloud_endpoint_unsupported"
 
 
 class UnsupportedCloudEndpointError(SafeMessageError):
@@ -337,7 +334,7 @@ def plan_compile_error_fields(exc: Exception, config: object) -> tuple[str, Safe
     from decoy.cli.gate._plan_text import plan_error_text
 
     if translate_ner_unavailable(exc) is not None:
-        return "missing_extra", ner_missing_text()
+        return MISSING_EXTRA, ner_missing_text()
     return exc.code, plan_error_text(exc, config)  # type: ignore[attr-defined]
 
 

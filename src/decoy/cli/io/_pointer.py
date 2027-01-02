@@ -57,6 +57,18 @@ def lock_name(leaf: str) -> str:
     return f".{leaf}.decoy-lock"
 
 
+def locked_leaf(name: str) -> str | None:
+    """The leaf that `name` is the lock of (`lock_name` undone), or None when it is no lock name."""
+    if name.startswith(".") and name.endswith(".decoy-lock"):
+        return name[1:].removesuffix(".decoy-lock")
+    return None
+
+
+def is_lock_name(name: str) -> bool:
+    """Whether `name` is a name `lock_name` gives."""
+    return locked_leaf(name) is not None
+
+
 def pointer_supported() -> bool:
     """Whether this host runs the engine's pointer (the one answer every delivery caller reads)."""
     return _pointer_supported()

@@ -37,6 +37,8 @@ from decoy._atomic import (
     staged_private_target,
 )
 from decoy._safe_messages import message_of, store_text
+from decoy._text_codes import TARGET_FORMAT_UNKNOWN as FORMAT_UNKNOWN
+from decoy._text_codes import TARGET_SUFFIX_MISMATCH as SUFFIX_MISMATCH
 from decoy.cli._sources import resolve_path
 from decoy.cli.io._compression import (
     PRIVATE_MEMBER_MODE,
@@ -55,9 +57,7 @@ if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
     from decoy.operands import PublicLocation
 
-SUFFIX_MISMATCH = "target_format_suffix_mismatch"
 STREAMING_UNSUPPORTED = "target_format_streaming_unsupported"
-FORMAT_UNKNOWN = "target_format_unknown"
 UNREADABLE = "target_format_unreadable"
 UNRECORDED = "target_format_unrecorded"
 CSV_UNSUPPORTED_TYPE = "target.csv_unsupported_type"

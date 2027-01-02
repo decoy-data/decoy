@@ -28,14 +28,16 @@ def test_a_recorded_cleanup_reaches_the_failure_envelope_with_the_same_code_and_
 
 
 def test_no_other_run_module_spells_the_cleanup_code_or_text() -> None:
+    """The text is spelled in `_context.py` only, and the code in `_warning_codes.py` only."""
     owners = []
     for path in sorted(RUN.glob("*.py")):
-        if path.name == "_context.py":
-            continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if node.value == _context.CLEANUP_CODE or node.value.startswith(
-                    "delivery finished, but cleaning up"
-                ):
-                    owners.append(f"{path.name}:{node.lineno}")
+            if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+                continue
+            is_code = node.value == _context.CLEANUP_CODE
+            is_text = node.value.startswith("delivery finished, but cleaning up")
+            if (is_code and path.name != "_warning_codes.py") or (
+                is_text and path.name != "_context.py"
+            ):
+                owners.append(f"{path.name}:{node.lineno}")
     assert owners == []

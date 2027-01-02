@@ -33,7 +33,12 @@ from decoy._config_file import PIPELINE_SUFFIXES, ConfigFileError, load_config_m
 from decoy._safe_messages import message_of, store_text, text_of
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_INPUT
-from decoy.cli.io._layout import pipeline_folder, project_out_folder, same_path
+from decoy.cli.io._layout import (
+    pipeline_folder,
+    pipeline_identity,
+    project_out_folder,
+    same_path,
+)
 from decoy.cli.io._layout_errors import (
     INPUT_MISSING,
     INPUT_UNREADABLE,
@@ -514,3 +519,17 @@ def refuse_output_on_input(
         found = (flag, Phrase.UNCHECKED)
     if found is not None:
         raise InputPathRefusal(OUTPUT_PATH_IS_SOURCE.error(output=found[0], source=found[1]))
+
+
+def owning_pipeline(
+    config: Path, declared: object, project: Project | None
+) -> tuple[Path, str] | None:
+    """`(project root, run-folder name)` of a pipeline YAML, for finding its run outputs.
+
+    None when the name is refused; the caller then reads files by the suffix rule alone.
+    """
+    try:
+        found, name = pipeline_identity(config, declared, project)
+    except LayoutError:
+        return None
+    return found.root, name.name

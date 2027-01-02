@@ -55,13 +55,13 @@ from decoy.cli.io._layout_errors import (
     flag_nul,
     run_id_folder,
 )
+from decoy.cli.io._pointer import is_lock_name
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 from decoy.cli.io._source_facts import protected_inputs
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
-    from decoy.cli.io._project import Project
 
 
 @dataclass(frozen=True)
@@ -418,15 +418,24 @@ def output_over_source(
     return None
 
 
-def fixed_target_overwrites(config_dict: dict, directory: Path) -> list[tuple[str, Loc]]:
-    """`(table, location)` for each relative file target that already exists in `directory`."""
-    found: list[tuple[str, Loc]] = []
-    for location, raw in relative_outputs(config_dict):
-        if location.raw[0] == "targets" and is_placed_relative(raw):
-            placed = contained_path(directory, raw)
-            if placed is not None and placed.exists():
-                found.append((str(location.raw[1]), location))
-    return found
+def planned_outputs(
+    config: Path, config_dict: dict, placement: OutputPlacement, where: Path | None
+) -> tuple[tuple[RunOutput, ...], tuple[tuple[Label, Path], ...]]:
+    """The files this run writes under `where`, and the files no output may be written onto.
+
+    The one inventory for the gate and for the early `--result` writer, with the route's own
+    `strict` and batch folder, so both reserve the same names."""
+    fixed = placement.directory if placement.kind == "fixed" else None
+    root = delivery_root(config_dict, fixed)
+    written = run_outputs(
+        config_dict,
+        placement,
+        config,
+        where,
+        strict=strict_route(root),
+        batch=batch_folder(root),
+    )
+    return written, protected_inputs(config, config_dict, placement.inputs, placement.secret_ref)
 
 
 def layout_issues(
@@ -543,10 +552,7 @@ def layout_issues(
         issues.append((None, SIDE_FILE_IN_OUT.error(flag=flag, base=Phrase.PROJECT_OUT)))
     if not issues:
         where = folder if fixed is not None else folder and folder / "<run-id>"
-        written = run_outputs(
-            config_dict, placement, config, where, strict=strict, batch=batch_folder(root)
-        )
-        protected = protected_inputs(config, config_dict, placement.inputs, placement.secret_ref)
+        written, protected = planned_outputs(config, config_dict, placement, where)
         clash = resolved_output_collisions(written, protected, placement.library)
         on_source = output_over_source(written, protected)
         if on_source is not None:
@@ -591,6 +597,8 @@ def result_not_replaceable(path: Path) -> bool:
     index and any other file are refused, as is anything that cannot be read. The landing comes
     from `_landing`, as the destination key does, so a link in the path is judged where it points.
     """
+    if is_lock_name(Path(path).name):
+        return True  # a name the engine keeps for its locks: never opened here
     landing = _landing(Path(path).absolute(), True)
     try:
         found = read_small_file(landing, len(RESULT_PREFIX))
@@ -607,20 +615,6 @@ def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, SafeText
     """`layout_issues` as `(code, message, location)` rows for the preflight gate. The message
     is the typed text the descriptor built."""
     return [(err.code, text_of(err), loc) for loc, err in layout_issues(config, config_dict)]
-
-
-def owning_pipeline(
-    config: Path, declared: object, project: Project | None
-) -> tuple[Path, str] | None:
-    """`(project root, run-folder name)` of a pipeline YAML, for finding its run outputs.
-
-    None when the name is refused; the caller then reads files by the suffix rule alone.
-    """
-    try:
-        found, name = pipeline_identity(config, declared, project)
-    except LayoutError:
-        return None
-    return found.root, name.name
 
 
 def _default_report_path(kind: str, file: Path) -> Path | LayoutWarning | None:

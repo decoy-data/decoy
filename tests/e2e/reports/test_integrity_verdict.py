@@ -217,3 +217,46 @@ def test_a_column_the_detectors_compared_is_not_called_uncompared() -> None:
     assert any(f["column"] == "amount" and f["source_compared"] for f in report["residual_pii"])
     (finding,) = [f for f in report["policy_validation"] if f["column"] == "amount"]
     assert "compared with the source by another check" in finding["message"], finding
+
+
+def _recount(report: dict) -> dict[str, int]:
+    """The four totals from the findings alone. A passthrough finding that says nothing was
+    compared is not a pass."""
+    found = [f for b in ("residual_pii", "fk_preservation", "policy_validation") for f in report[b]]
+
+    def passed(f: dict) -> bool:
+        uncompared = f.get("strategy") == "passthrough" and f["message"].endswith(
+            "not compared with the source."
+        )
+        return f["severity"] == "info" and not uncompared
+
+    return {
+        "pass_count": sum(map(passed, found)),
+        "warning_count": sum(f["severity"] == "warning" for f in found),
+        "fail_count": sum(f["severity"] == "fail" for f in found),
+        "error_count": sum(f["severity"] == "error" for f in found),
+    }
+
+
+@pytest.mark.parametrize("config", [[], ["--config", "p.yaml"]], ids=["bare", "config"])
+@pytest.mark.parametrize(
+    "output",
+    [
+        MASKED,
+        "k,amount\nREDACTED,999\nREDACTED,999\nREDACTED,999\n",
+        "k,amount\nqamark1,1\nqamark2,2\nqamark3,3\n",
+        "k,amount\nREDACTED,1\n",
+        "k,amount\n",
+    ],
+    ids=["masked", "passthrough-changed", "unmasked", "fewer-rows", "no-rows"],
+)
+def test_the_totals_are_the_findings_counted_once(config: list[str], output: str) -> None:
+    report = json.loads(_check(output, *config, "--json").stdout)["report"]
+    assert {key: report[key] for key in _recount(report)} == _recount(report)
+
+
+def test_the_totals_of_an_empty_subset_are_the_findings_counted_once() -> None:
+    subset = {"seeds": [{"table": "t", "mode": "sample", "key_columns": ["k"], "fraction": 0.25}]}
+    _config(subset=subset)
+    report = json.loads(_check("k,amount\n", "--config", "p.yaml", "--json").stdout)["report"]
+    assert {key: report[key] for key in _recount(report)} == _recount(report)

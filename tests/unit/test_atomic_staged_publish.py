@@ -93,7 +93,7 @@ def test_publishes_every_staged_file_and_leaves_no_litter(tmp_path: Path) -> Non
     (tmp_path / "a.csv").write_bytes(b"old-a")
     targets = [_stage(tmp_path, "a.csv", b"new-a"), _stage(tmp_path, "b.csv", b"new-b")]
 
-    publish_staged(targets, journal=FolderJournal(tmp_path))
+    publish_staged(targets, placing=lambda: None, journal=FolderJournal(tmp_path))
 
     assert (tmp_path / "a.csv").read_bytes() == b"new-a"
     assert (tmp_path / "b.csv").read_bytes() == b"new-b"
@@ -110,7 +110,7 @@ def test_at20_a_failed_second_replace_restores_all_three_and_leaves_nothing(
     _fail_on_call(monkeypatch, 3)  # call 1 is the journal write
 
     with pytest.raises(AtomicWriteError):
-        publish_staged(targets, journal=FolderJournal(tmp_path))
+        publish_staged(targets, placing=lambda: None, journal=FolderJournal(tmp_path))
 
     assert (tmp_path / "a.csv").read_bytes() == b"old-a.csv"
     assert (tmp_path / "b.csv").read_bytes() == b"old-b.csv"
@@ -211,7 +211,7 @@ def test_at34_the_folder_is_synced_after_the_journal_and_again_after_the_replace
     monkeypatch.setattr(_atomic, "fsync_directory", sync)
     monkeypatch.setattr(_atomic, "_publish", publish)
     targets = [_stage(tmp_path, "a.csv", b"1"), _stage(tmp_path, "b.csv", b"2")]
-    publish_staged(targets, journal=FolderJournal(tmp_path))
+    publish_staged(targets, placing=lambda: None, journal=FolderJournal(tmp_path))
 
     first = events.index(("replace", True))
     assert ("sync", True) in events[:first]  # journal, then the folder, then the first replace
@@ -241,7 +241,7 @@ else:
             return real(tmp, target, bits, mode)
         die()
     _atomic._publish = publish
-publish_staged(targets, journal=FolderJournal(folder))
+publish_staged(targets, placing=lambda: None, journal=FolderJournal(folder))
 """
 
 
@@ -262,7 +262,7 @@ def test_at34_a_crash_before_the_first_replace_is_rolled_back_by_the_next_batch(
 
     journal = FolderJournal(tmp_path)
     targets = [_stage(tmp_path, "a.csv", b"next-a")]
-    publish_staged(targets, journal=journal)
+    publish_staged(targets, placing=lambda: None, journal=journal)
 
     assert journal.rolled_back is (point == "before_first_replace")
     assert (tmp_path / "a.csv").read_bytes() == b"next-a"
@@ -303,7 +303,7 @@ def test_at28_an_incomplete_rollback_keeps_the_journal_for_the_next_open(
 
     monkeypatch.setattr(_atomic, "_fault", no_restore)
     with pytest.raises(AtomicWriteError) as caught:
-        publish_staged(targets, journal=FolderJournal(tmp_path))
+        publish_staged(targets, placing=lambda: None, journal=FolderJournal(tmp_path))
 
     assert caught.value.code == _atomic.ATOMIC_ROLLBACK_INCOMPLETE
     assert (tmp_path / JOURNAL_NAME).exists()  # the next open finishes the undo
@@ -346,7 +346,7 @@ def test_at88a_a_failed_replace_is_undone_in_process_and_writes_no_journal(
     _fail_on_call(monkeypatch, 2)
 
     with pytest.raises(AtomicWriteError):
-        publish_staged(targets, journal=None, claim_dir=claim_dir())
+        publish_staged(targets, placing=lambda: None, journal=None, claim_dir=claim_dir())
 
     assert (folder / "x.csv").read_bytes() == b"old-x"
     assert (folder / "y.csv").read_bytes() == b"old-y"
@@ -378,7 +378,7 @@ def test_at88b_a_second_publisher_is_refused_before_any_replace_and_a_later_one_
     def publisher_a() -> None:
         targets = [_stage(folder, "x.csv", b"a-x"), _stage(folder, "y.csv", b"a-y")]
         try:
-            publish_staged(targets, journal=None, claim_dir=claim_dir())
+            publish_staged(targets, placing=lambda: None, journal=None, claim_dir=claim_dir())
         except AtomicWriteError as exc:
             failures.append(exc)
 
@@ -388,7 +388,7 @@ def test_at88b_a_second_publisher_is_refused_before_any_replace_and_a_later_one_
     try:
         targets = [_stage(folder, "x.csv", b"b-x"), _stage(folder, "y.csv", b"b-y")]
         with pytest.raises(AtomicWriteError) as caught:
-            publish_staged(targets, journal=None, claim_dir=claim_dir())
+            publish_staged(targets, placing=lambda: None, journal=None, claim_dir=claim_dir())
         assert caught.value.code == _atomic.ATOMIC_BATCH_BUSY
     finally:
         resume.set()
@@ -400,6 +400,7 @@ def test_at88b_a_second_publisher_is_refused_before_any_replace_and_a_later_one_
     monkeypatch.setattr(_atomic, "_publish", real)
     publish_staged(
         [_stage(folder, "x.csv", b"c-x"), _stage(folder, "y.csv", b"c-y")],
+        placing=lambda: None,
         journal=None,
         claim_dir=claim_dir(),
     )
@@ -417,7 +418,12 @@ def test_at88d_a_stale_claim_in_decoy_state_refuses_before_any_replace(
     claim.write_bytes(b"")
 
     with pytest.raises(AtomicWriteError) as caught:
-        publish_staged([_stage(folder, "x.csv", b"new-x")], journal=None, claim_dir=claim_dir())
+        publish_staged(
+            [_stage(folder, "x.csv", b"new-x")],
+            placing=lambda: None,
+            journal=None,
+            claim_dir=claim_dir(),
+        )
 
     assert caught.value.code == _atomic.ATOMIC_BATCH_BUSY
     assert (folder / "x.csv").read_bytes() == b"old-x"
@@ -457,7 +463,12 @@ def test_a_folder_inside_the_lock_directory_is_refused(tmp_path: Path, no_flock:
     claim = _atomic_batch._claim_path(_folder(tmp_path), claim_dir())
     claim.parent.mkdir(parents=True)
     with pytest.raises(AtomicWriteError) as caught:
-        publish_staged([_stage(claim.parent, "x.csv", b"1")], journal=None, claim_dir=claim_dir())
+        publish_staged(
+            [_stage(claim.parent, "x.csv", b"1")],
+            placing=lambda: None,
+            journal=None,
+            claim_dir=claim_dir(),
+        )
     assert caught.value.code == _atomic.ATOMIC_BATCH_INVALID
     assert not (claim.parent / "x.csv").exists()
 
@@ -473,6 +484,7 @@ def test_a_private_target_replacing_a_wide_file_ends_at_0600(tmp_path: Path) -> 
     plain = _stage(tmp_path, "t.csv", b"new")
     publish_staged(
         [StagedTarget(private.path, private.staged, private.created, private=True), plain],
+        placing=lambda: None,
         journal=FolderJournal(tmp_path),
     )
     assert (tmp_path / "q.jsonl").stat().st_mode & 0o777 == 0o600
@@ -527,7 +539,7 @@ def test_every_record_the_batch_plans_round_trips_through_the_journal(tmp_path: 
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(FolderJournal, "begin", begin)
-        publish_staged(targets, journal=journal)
+        publish_staged(targets, placing=lambda: None, journal=journal)
 
     (planned,) = seen
     assert decode(encode(planned, tmp_path), tmp_path) == planned

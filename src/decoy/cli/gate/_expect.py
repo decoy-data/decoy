@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
 from decoy._safe_slots import name_slot
+from decoy._text_codes import PIPELINE_VALIDATION_ERROR
 from decoy.cli.gate._layers import GateFinding
 
 if TYPE_CHECKING:
@@ -61,7 +62,7 @@ def expect_scope_findings(config: dict[str, Any]) -> list[GateFinding]:
                 GateFinding(
                     "config",
                     "error",
-                    "pipeline.validation_error",
+                    PIPELINE_VALIDATION_ERROR,
                     cast(
                         "SafeText",
                         SafeText.const(

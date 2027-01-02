@@ -285,7 +285,7 @@ def publish_one(
     target: StagedTarget,
     outcome: BatchOutcome | None = None,
     *,
-    placing: Callable[[], None] = lambda: None,
+    placing: Callable[[], None],
 ) -> None:
     """Publish one staged file by itself (the pass-through placer's quarantine rows), under the
     same claim folder as a batch."""

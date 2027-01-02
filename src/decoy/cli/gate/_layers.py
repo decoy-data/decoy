@@ -33,6 +33,7 @@ from decoy._safe_messages import (
 )
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
+from decoy._text_codes import COMPILE_ERROR, COMPILE_NEEDS_PROFILE, COMPILE_WARNING
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
 from decoy.cli.gate._messages import counted_warning
 from decoy.cli.gate._place import config_place
@@ -444,17 +445,16 @@ def _run_compile_layer(
 
     findings: list[GateFinding] = []
 
-    # A `cardinality_mode: unique` column needs profile data for the pool-capacity
-    # pre-flight, which a no-profile compile cannot run, and a profiled run accepts it. So
-    # the aggregate gate skips the compile for it with a warning;
-    # `validate compile --no-profile` keeps its error.
+    # A `cardinality_mode: unique` column needs profile data for the pool-capacity pre-flight,
+    # which a no-profile compile cannot run, and a profiled run accepts it. So the aggregate gate
+    # skips the compile for it with a warning; `validate compile --no-profile` keeps its error.
     unique_column = find_first_unique_column(raw)
     if unique_column is not None:
         findings.append(
             GateFinding(
                 "compile",
                 "warning",
-                "compile.needs_profile",
+                COMPILE_NEEDS_PROFILE,
                 cast(
                     "SafeText",
                     SafeText.literal_template(
@@ -509,7 +509,7 @@ def _run_compile_layer(
             GateFinding(
                 "compile",
                 "error",
-                "compile_error",
+                COMPILE_ERROR,
                 _exception_finding_text(
                     cast("SafeText", SafeText.const("compile failed")), unexpected
                 ),
@@ -523,7 +523,7 @@ def _run_compile_layer(
             GateFinding(
                 "compile",
                 "warning",
-                "compile_warning",
+                COMPILE_WARNING,
                 compile_warning_text(),
             )
         )
