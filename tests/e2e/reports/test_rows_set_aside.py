@@ -453,3 +453,13 @@ def test_the_count_per_table_is_the_engines_own() -> None:
     assert rows_set_aside(finished(summary)) == {"a": 2, "b": 1}
     assert rows_set_aside(finished({"total_quarantined": 0, "rows_by_table": {}})) == {}
     assert rows_set_aside(SimpleNamespace(quality_metrics={}, row_errors=())) == {}
+
+
+def test_a_summary_with_rows_removed_and_no_table_counts_is_an_error() -> None:
+    from types import SimpleNamespace
+
+    from decoy.cli.run._outputs import rows_set_aside
+
+    broken = SimpleNamespace(quality_metrics={"quarantine": {"total_quarantined": 2}})
+    with pytest.raises(KeyError):
+        rows_set_aside(broken)

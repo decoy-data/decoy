@@ -153,9 +153,12 @@ class _Finished(Protocol):
 
 def rows_set_aside(execution: _Finished) -> dict[str, int]:
     """Rows the quarantine took from each table, each row once; empty when it took none. The
-    engine counts them (`quality_metrics["quarantine"]["rows_by_table"]`)."""
+    engine counts them (`quality_metrics["quarantine"]["rows_by_table"]`). With rows removed the
+    key must be there: a missing one is a bug and stops the run, it never reads as no rows."""
     summary = execution.quality_metrics.get("quarantine") or {}
-    return {table: rows for table, rows in (summary.get("rows_by_table") or {}).items() if rows}
+    if not summary.get("total_quarantined"):
+        return {}
+    return {table: rows for table, rows in summary["rows_by_table"].items() if rows}
 
 
 def _counted(ctx: RunContext) -> list[tuple[str, int]]:
