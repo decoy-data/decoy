@@ -253,6 +253,7 @@ _SUPPLIED_GATE_CODES = frozenset(
         "str(runtime.SECRET_PROVIDER_UNKNOWN if unknown else runtime.BAD_SECRET_REF)",
         "str(config_reasons.MASK_UNKNOWN_STRATEGY)",
         "str(reasons.warning.LEAK_CHECK_COLUMN_NOT_CHECKED)",
+        "str(reasons.route.PROTECTED_QUARANTINE_UNAVAILABLE)",
         "Loc.of('target', table, 'would_overwrite')",
         "notice.code",
         "problem.code",
