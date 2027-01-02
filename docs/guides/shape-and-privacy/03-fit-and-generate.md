@@ -193,10 +193,11 @@ ranges.
 The kept labels are real values, so a category column needs
 `allow_real_categories: true`. So does a number column whose snapshot holds an `exact_values` block. A plain fit can write
 one for a column with few different values, but a column it flags as sensitive keeps none,
-and it can drop rare values. `decoy fit` prints two lists after its summary, and returns them in
-`--json` under the names the snapshot has: `real_values_kept` lists every column that keeps real
-values (dates and joint cells too), and `allow_real_categories_needed` lists the columns that need
-the key; `decoy init
+and it can drop rare values. `decoy fit` prints two lists after its summary when they have entries,
+and returns them in `--json` under the names the snapshot has: `real_values_kept` lists the columns
+that keep category labels, exact numbers, declared placeholder dates or joint cells, and
+`allow_real_categories_needed` lists the columns that need the key. The smallest and largest value
+of a raw snapshot are not part of the first list; `decoy init
 --preset generate` names the columns that need the key in its notice. A number column fitted as
 a range of quantiles needs nothing.
 
