@@ -31,6 +31,7 @@ from decoy.cli.run._context import (
     library_label,
 )
 from decoy.cli.run._emptied import emptied_warnings
+from decoy.cli.run._unmasked import unmasked_warnings
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
@@ -68,10 +69,10 @@ def _count_warnings(ctx: RunContext) -> list[dict]:
         {
             "code": w["code"],
             "provider": None,
-            "column": w["column"],
-            "detail": {"table": w["table"], **w["detail"]},
+            "column": w.get("column"),
+            "detail": {"table": w.get("table"), **w.get("detail", {})},
         }
-        for w in emptied_warnings(ctx)
+        for w in (*emptied_warnings(ctx), *unmasked_warnings(ctx))
     ]
     return [*aside, *emptied]
 

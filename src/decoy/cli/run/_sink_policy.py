@@ -20,6 +20,7 @@ from decoy.cli.io import (
     table_records,
     target_format_issues,
 )
+from decoy.cli.run._unmasked import unmasked_counter
 
 if TYPE_CHECKING:
     from decoy.cli.run._context import RunContext
@@ -138,6 +139,7 @@ def open_target_sink(ctx: RunContext) -> TargetSink | None:
         ctx._published,
         retained,
         chunked=ctx.chunked,
+        observe=unmasked_counter(ctx).observe,
         check_keys=_keys_checked(ctx),
     )
     return ctx._target_sink
@@ -153,6 +155,8 @@ def record_rows(ctx: RunContext, result: _Result, target: TargetSink | None) -> 
         ctx._sink_rows = counts = target.rows_written()
     else:
         counts = {name: len(tbl) for name, tbl in result.outputs.items()}
+        for name, table in result.outputs.items():
+            unmasked_counter(ctx).observe(name, table)
     ctx._table_records = table_records(counts, ctx._sink.final_paths() or ctx._published)
     ctx._ev_row_counts = counts
     ctx._notify_row_count = sum(counts.values())
