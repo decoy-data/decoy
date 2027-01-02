@@ -26,7 +26,12 @@ from decoy.cli.fit._args import (
     _parse_preserve_dates,
     _parse_rows,
 )
-from decoy.cli.fit._kept import columns_line, kept_values, print_joints_and_kept_values
+from decoy.cli.fit._kept import (
+    columns_line,
+    kept_values,
+    print_joints_and_kept_values,
+    print_withheld,
+)
 from decoy.cli.fit._warnings import fit_warning_records
 from decoy.cli.gen import (
     FIT_SAMPLE_SEED,
@@ -35,6 +40,7 @@ from decoy.cli.gen import (
     fit_exact_snapshot,
     parse_joint_pairs,
     read_fit_csv,
+    shown_names,
     unreadable_error,
 )
 from decoy.cli.io import Phrase, refuse_output_on_input, side_file_default
@@ -525,7 +531,8 @@ def fit(
         state.err_console.print(
             warn("warning:"),
             f"{out_path} holds real values of {len(withheld)} sensitive "
-            f"column(s): {', '.join(withheld)}. Do not share or commit it.",
+            f"column(s): {', '.join(shown_names(withheld))}. Do not share or commit it.",
+            markup=False,
         )
     if state.mode is OutputMode.default:
         for record in fit_warnings:
@@ -559,7 +566,7 @@ def fit(
         }
         if epsilon is None:
             payload["value_policy"] = snapshot.get("value_policy")
-            payload["redacted_columns"] = withheld
+            payload["redacted_columns"] = shown_names(withheld)
             payload.update(kept.shown())
         if epsilon is not None:
             payload["dp"] = {"schema": snapshot["dp"]["schema"]}
@@ -586,20 +593,7 @@ def fit(
             "use `distribution: fitted` on the reference column that points at the parent.",
         )
     print_joints_and_kept_values(state, snapshot, kept)
-    if withheld:
-        names = ", ".join(withheld)
-        if snapshot.get("value_policy") != "raw":
-            state.console.print(
-                f"  {len(withheld)} sensitive column(s) withheld: {names} (no cell "
-                "values kept; numbers reduced to one range, dates to years)"
-            )
-            state.console.print(
-                " ",
-                hint("hint:"),
-                "to sample these as categories, re-run with --include-values (the "
-                "file then holds real data). A DP release (--epsilon) needs a "
-                "certified DP install; see decoy explain differential-privacy.",
-            )
+    print_withheld(state, snapshot, withheld)
     if epsilon is not None:
         state.console.print(
             f"  DP release: {snapshot['dp']['schema']}, epsilon={epsilon}, delta={delta}"

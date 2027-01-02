@@ -151,7 +151,7 @@ decoy fit customers.csv --has-header --rows 100000 -o sampled.snapshot.json
 
 Every column also records its null count, non-null count and distinct count. The `fit` summary adds `, N% null` after the kind of each column that has nulls, and `fit --json` carries a `null_rates` map (column to null share). Generation keeps the source null rate unless the column sets `null_probability`.
 
-**The snapshot can still be sensitive.** A default fit withholds sensitive cell
+**The snapshot can still be sensitive.** Without `--include-values`, a fit withholds sensitive cell
 values: the snapshot carries `value_policy: flagged-redacted/v2` and lists those
 columns under `redacted_columns`, and `fit` prints their names, never their
 values. Other text categories retain only eligible labels, up to the cap. With

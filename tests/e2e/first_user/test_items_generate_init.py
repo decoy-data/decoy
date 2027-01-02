@@ -598,3 +598,45 @@ def test_every_column_that_needs_consent_is_named_not_only_the_first(tmp_path: P
             column["allow_real_categories"] = True
     (tmp_path / "p.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     assert runner.invoke(app, ["run", str(tmp_path / "p.yaml"), "--rows", "5"]).exit_code == 0
+
+
+def _sensitive_header(tmp_path: Path) -> None:
+    pd.DataFrame(
+        {
+            "[/red]": [f"user{i}@example.test" for i in range(60)],
+            "age": [20 + (i % 40) for i in range(60)],
+        }
+    ).to_csv(tmp_path / "people.csv", index=False)
+
+
+@pytest.mark.parametrize("flags", [(), ("--include-values",)], ids=["withheld", "raw"])
+def test_a_header_that_looks_like_markup_cannot_stop_fit(tmp_path: Path, flags: tuple) -> None:
+    """The warning about sensitive columns and the summary of the withheld ones print each name
+    through the display rule, as plain text."""
+    _sensitive_header(tmp_path)
+
+    human = _fit(tmp_path, *flags)
+    machine = _fit(tmp_path, *flags, "--json")
+
+    assert (human.exit_code, machine.exit_code) == (0, 0), human.output + machine.output
+    text = _flat(human.output)
+    assert "[/red]" not in text and "<withheld>" in text, text
+    assert "sensitive column(s)" in text
+    payload = json.loads(machine.stdout)
+    assert "[/red]" not in json.dumps(payload["redacted_columns"])
+    assert payload["redacted_columns"] == ["<withheld>"]
+
+
+def test_a_column_name_that_cannot_be_shown_is_named_by_its_position_in_the_notice(
+    tmp_path: Path,
+) -> None:
+    pd.DataFrame({"age": [20 + (i % 60) for i in range(120)], "[/red]": [1, 2, 3] * 40}).to_csv(
+        tmp_path / "people.csv", index=False
+    )
+
+    res = _scaffold(tmp_path, "--json")
+
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["opt_in_columns"] == ["#2"], payload
+    assert "[/red]" not in res.output and "#2" in payload["notice"]

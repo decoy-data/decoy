@@ -1519,7 +1519,7 @@ Examples:
     `start` counts from 0 and `width` counts characters of the decoded UTF-8 line, not bytes.
     `exact_record_width` is optional. Left out, a character that is not a space outside the
     columns is refused, and so is a file whose lines have one length in bytes but not in
-    characters. `true` also requires every line to be as wide as the layout. `false` turns
+    characters. `true` also requires every line that is not empty to be as wide as the layout. `false` turns
     those two checks off; it still slices by characters and refuses a line shorter than the layout.
 
 HONESTY: PII candidates are SUGGESTIONS based on pattern matching. They

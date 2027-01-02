@@ -7,8 +7,9 @@ from typing import Any
 
 from rich.markup import escape
 
-from decoy.cli.gate import consent_codes
+from decoy.cli.gate import consent_columns
 from decoy.cli.gen import shown_names
+from decoy.ui.theme import hint
 
 
 @dataclass(frozen=True)
@@ -34,20 +35,10 @@ def kept_values(snapshot: dict[str, Any], *, dp: bool) -> KeptValues:
     """The disclosure of a plain snapshot. A DP release is judged by the run, not listed here."""
     if dp:
         return KeptValues()
-    from decoy_engine.generation.statistical import (
-        StatisticalSpecError,
-        load_spec,
-        snapshot_kept_value_columns,
-    )
+    from decoy_engine.generation.statistical import snapshot_kept_value_columns
 
     kept = list(snapshot_kept_value_columns(snapshot))
-    needing: list[str] = []
-    for name in kept:
-        try:
-            load_spec({"name": name, "type": "statistical"}, snapshot=snapshot)
-        except StatisticalSpecError as refusal:
-            if str(refusal.code) in consent_codes():
-                needing.append(name)
+    needing = consent_columns(snapshot, kept)
     return KeptValues(kept, needing)
 
 
@@ -78,3 +69,22 @@ def columns_line(snapshot: dict[str, Any], null_rates: dict[str, float]) -> str:
         share = f", {null_rates[name]:.1%} null" if null_rates.get(name) else ""
         parts.append(f"{escape(shown)} ({snapshot['columns'][name]['kind']}{share})")
     return ", ".join(parts)
+
+
+def print_withheld(state: Any, snapshot: dict[str, Any], withheld: list[str]) -> None:
+    """What a plain fit withheld: the names through the display rule, printed as plain text."""
+    if not withheld or snapshot.get("value_policy") == "raw":
+        return
+    names = ", ".join(shown_names(withheld))
+    state.console.print(
+        f"  {len(withheld)} sensitive column(s) withheld: {names} (no cell values kept; numbers "
+        "reduced to one range, dates to years)",
+        markup=False,
+    )
+    state.console.print(
+        " ",
+        hint("hint:"),
+        "to sample these as categories, re-run with --include-values (the file then holds real "
+        "data). A DP release (--epsilon) needs a certified DP install; see decoy explain "
+        "differential-privacy.",
+    )

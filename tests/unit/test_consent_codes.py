@@ -35,8 +35,13 @@ def test_the_gate_gives_the_same_fix_for_each_reason(code: str) -> None:
     )
 
 
-@pytest.mark.parametrize("path", ["gate/_plan_text.py", "gen/_scaffold.py"])
+def test_fit_and_scaffold_ask_the_same_function_for_the_consent_columns() -> None:
+    assert "consent_columns(" in (SRC / "fit/_kept.py").read_text(encoding="utf-8")
+    assert "consent_columns(" in (SRC / "gen/_scaffold.py").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("path", ["gate/_plan_text.py", "gen/_scaffold.py", "fit/_kept.py"])
 def test_no_consumer_keeps_its_own_list_of_the_reasons(path: str) -> None:
     text = (SRC / path).read_text(encoding="utf-8")
     assert "STATISTICAL_REAL_" not in text
-    assert "consent_codes" in text
+    assert "consent_codes" in text or "consent_columns" in text
