@@ -531,21 +531,29 @@ def test_fit_json_holds_the_same_lists_as_the_text(tmp_path: Path) -> None:
     assert payload["allow_real_categories_needed"] == ["qty"]
 
 
-def test_a_column_that_only_has_joint_cells_is_listed_without_the_consent_advice(
-    tmp_path: Path,
+def test_a_kept_column_that_needs_no_consent_is_listed_without_the_advice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Dates and cells of a joint are kept (the engine lists them) but `allow_real_categories`
+    is for labels and exact numbers only: `age` here is listed, and the advice names `city`."""
     pd.DataFrame(
         {
             "city": ["Austin", "Boston", "Denver", "Eugene"] * 30,
             "age": [20 + (i % 60) for i in range(120)],
         }
     ).to_csv(tmp_path / "people.csv", index=False)
+    import decoy_engine.generation.statistical as statistical
 
-    payload = json.loads(_fit(tmp_path, "--joint", "city,age", "--json").stdout)
+    real = statistical.snapshot_kept_value_columns
+    monkeypatch.setattr(
+        statistical, "snapshot_kept_value_columns", lambda snap: (*real(snap), "age")
+    )
+
+    payload = json.loads(_fit(tmp_path, "--json").stdout)
 
     assert payload["real_values_kept"] == ["city", "age"], payload
     assert payload["allow_real_categories_needed"] == ["city"], payload
-    text = _flat(_fit(tmp_path, "--joint", "city,age").output)
+    text = _flat(_fit(tmp_path).output)
     assert "real values kept for: city, age." in text
     assert "To generate from city, add" in text and "from city, age" not in text
 
