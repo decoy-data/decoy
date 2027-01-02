@@ -188,6 +188,20 @@ GH_TOKEN=$token gh pr create --repo decoy-data/decoy-web --base main --head rele
 | 5, website push and pull request with the App | not done | |
 | Test alarm arrived (the section "The alarm") | 2026-12-26 | the message arrived in Slack |
 
+## Library versions
+
+The engine must be tested with the library versions that the command line ships. At every engine pin
+move and every change of a runtime lock in `packaging_tools/locks`, run this in the development
+environment with a clone of the engine that has its tags:
+
+```
+python scripts/release/engine_lock_check.py --engine-repo ../decoy-engine
+```
+
+You must see `engine lock check: ok`. Each other line names one package and the command that changes
+the engine's lock. The differences that are allowed, each with its reason, are in
+`scripts/release/engine_lock_exceptions.toml`.
+
 ## Release a version (R2 to R5)
 
 The checks of [the release gates](gates.md) come first. Use `0.1.0` below as the example version.

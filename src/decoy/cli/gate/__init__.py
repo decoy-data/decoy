@@ -43,7 +43,11 @@ from decoy.cli.gate._run import (
     check_endpoints_before_admit,
     check_static_before_acquire,
 )
-from decoy.cli.gate._source_refusal import declared_columns_refused, source_file_refusal
+from decoy.cli.gate._source_refusal import (
+    declared_columns_refused,
+    refusal_summary,
+    source_file_refusal,
+)
 from decoy.cli.gate._source_text import source_line
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
@@ -76,6 +80,7 @@ __all__ = [
     "parse_pipeline_yaml",
     "problem_text",
     "quarantine_findings",
+    "refusal_summary",
     "refuse_unavailable_settings",
     "registered_strategies",
     "run_config_gate",

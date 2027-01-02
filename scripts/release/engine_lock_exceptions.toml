@@ -1,0 +1,8 @@
+# Packages that may differ between the command line's runtime locks and the engine's uv.lock.
+# Both versions are named, so an entry stops counting when either side moves.
+
+[[exception]]
+name = "markdown-it-py"
+engine = "3.0.0"
+cli = "4.3.0"
+reason = "The engine's docs build needs a release below 4."

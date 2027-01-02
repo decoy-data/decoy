@@ -33,6 +33,35 @@ def _engine(**overrides: object) -> QualityWarning:
     )
 
 
+def _orphans(rows: int, note: str | None = None) -> QualityWarning:
+    detail: dict[str, object] = {
+        "parent_table": "customers",
+        "parent_columns": "id",
+        "child_table": "orders",
+        "child_columns": "customer_id",
+        "orphan_rows": rows,
+    }
+    if note:
+        detail["note"] = note
+    return QualityWarning(code="orphan_fk", provider="ids", column="customer_id", detail=detail)
+
+
+def test_orphan_rows_sentence() -> None:
+    (rec,) = warning_records([_orphans(4, "these rows keep their original key values")])
+    assert rec["message"] == (
+        "4 rows in table orders have a customer_id with no matching id in table customers: "
+        "these rows keep their original key values."
+    )
+    assert rec["detail"]["orphan_rows"] == 4
+
+
+def test_one_orphan_row_without_a_note() -> None:
+    (rec,) = warning_records([_orphans(1)])
+    assert rec["message"] == (
+        "1 row in table orders has a customer_id with no matching id in table customers."
+    )
+
+
 def test_overall_trigger_sentence() -> None:
     (rec,) = warning_records([_engine()])
     assert warning_lines([rec]) == [
