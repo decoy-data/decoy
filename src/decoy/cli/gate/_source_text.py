@@ -43,13 +43,24 @@ def source_file_text(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "Sa
 
 def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | None":
     """What to do, for the codes this module answers."""
-    from decoy_engine import reasons
+    from decoy_engine import PipelineValidationError, reasons
     from decoy_engine.safe_output import SafeText
 
     code, table = str(getattr(exc, "code", "")), getattr(exc, "table", None)
     if not isinstance(table, str):
         return None
     names = {"table": name_slot(table)}
+    if code == str(reasons.runtime.CSV_MALFORMED) and isinstance(exc, PipelineValidationError):
+        # The headed reader's one use of this code: a file that begins with two marks.
+        return _typed(
+            SafeText.literal_template(
+                "Table '{table}': the source file starts with two byte order marks. Save it "
+                "again as UTF-8.",
+                names=names,
+            )
+        )
+    if code == str(reasons.runtime.FIXED_WIDTH_PARSE_ERROR):
+        return _fixed_width(exc, names)
     if code == str(reasons.config.SOURCE_FILE_UNDECLARED_COLUMN):
         return _no_rule(raw, base_dir, table)
     if code == str(reasons.config.SOURCE_FILE_DECLARED_COLUMN_MISSING):
@@ -64,6 +75,44 @@ def _said(exc: Exception, raw: dict[str, Any], base_dir: Path) -> "SafeText | No
             )
         )
     return None
+
+
+def _fixed_width(exc: Exception, names: dict[str, Any]) -> "SafeText | None":
+    """Where a fixed-width line stops matching its layout: the engine's position facts."""
+    from decoy_engine.safe_output import SafeText
+
+    line, column = getattr(exc, "line", None), getattr(exc, "column", None)
+    expected = getattr(exc, "expected_length", None)
+    found = getattr(exc, "found_length", None)
+    if line is None:
+        return None
+    counts = {"line": count_slot(line)}
+    if expected is not None and found is not None:  # a short line: no one column is at fault
+        counts |= {"expected": count_slot(expected), "found": count_slot(found)}
+        return _typed(
+            SafeText.literal_template(
+                "Table '{table}', line {line}: the line has {found} characters and the layout "
+                "needs {expected}.",
+                names=names,
+                counts=counts,
+            )
+        )
+    if column is None:
+        return _typed(
+            SafeText.literal_template(
+                "Table '{table}', line {line}: the line cannot be read as the layout describes it.",
+                names=names,
+                counts=counts,
+            )
+        )
+    return _typed(
+        SafeText.literal_template(
+            "Table '{table}', line {line}, column '{column}': the value cannot be read as the "
+            "column's type. Check the value and the `type` in `layout`.",
+            names={**names, "column": name_slot(column)},
+            counts=counts,
+        )
+    )
 
 
 def _typed(text: object) -> "SafeText":
