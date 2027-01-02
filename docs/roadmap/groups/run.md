@@ -17,7 +17,6 @@ A standard job is not limited by the memory of the computer where Decoy can do i
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
 | LINKED-CHUNKED | Linked tables run in chunks, with the key checks on the staged output before anything is published. 0.1.0 covers CSV and Parquet (decided 2026-12-31) | engine, CLI | BUILDING | plan not on main | none |
-| MEMORY-CHECK | Before a run, Decoy estimates whether the job fits in memory. If it may not fit, a notice says so before the first read and the run goes on. Only a job that is proven to need more than the memory limit is refused (decided 2026-12-31) | engine, CLI | BUILDING | plan not on main | none |
 
 Closed rows are in the [shipped log](../../RECENTLY-SHIPPED.md) for the last 30 days, and older ones in the [log at the history tag](https://github.com/decoy-data/decoy/blob/docs-history-2026-12/docs/RECENTLY-SHIPPED.md).
 
