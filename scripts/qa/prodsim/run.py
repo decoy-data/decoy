@@ -10,7 +10,8 @@ run through the `decoy` of a venv that has the native companion, with this check
 1. Check the node, the job table and the venv, and build the data tiers the jobs name.
 2. Serial pass: each job once, alone. Burst pass: every job again, N at a time, in a shuffled order
    that starts with the jobs that share a project. A job whose row says so runs in the burst under
-   a memory limit, set from the peak of its serial run (`_memory.py`).
+   a memory limit (`_memory.py`): `memory_limit_peaks` times the peak of its serial run, or a fixed
+   `memory_limit_mib`. Its row says whether the run must carry the warning `memory_may_not_fit`.
 3. Judge each job (`_judge.py`) and the files of its serial run (`_outputs.py`), and whether the jobs of a pass kept out of each other's way
    (`_isolation.py`). Write `results.json` to the work folder.
 4. Remove the data copies, homes and temp folders of every job that passed.
@@ -215,11 +216,7 @@ def _price_in_scope(
     command = _memory.Scope(limit_bytes, CGROUP_V2.parent).command(
         [*_command(job, venv), "--explain-plan"]
     )
-    done = supervise(command, env=env, cwd=project, timeout_s=PROBE_TIMEOUT_S)
-    try:
-        return json.loads(done.stdout) if done.returncode == 0 else None
-    except ValueError:
-        return None
+    return _probe(command, env, project) or None
 
 
 def execute(

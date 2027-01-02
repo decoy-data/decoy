@@ -403,10 +403,11 @@ def _limit_evidence(run: JobRun, envelope: object) -> dict[str, object]:
     if run.scope is None:
         return {}
     limit, due = _memory.plan_memory(run.plan)
+    # The price's number is text of the child: only the scope's own limit is recorded, on a match.
     return {
         "scope_memory_max_bytes": run.scope.max_bytes,
         "memory_notice": _memory.notice_state(envelope),
-        "plan_limit_bytes": limit,
+        "plan_limit_bytes": run.scope.max_bytes if limit == run.scope.max_bytes else None,
         "plan_notice_due": due,
     }
 
