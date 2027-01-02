@@ -61,6 +61,34 @@ A key check that runs out of memory blocks the run: no masked output is publishe
 `check_out_of_memory`. With `integrity: true`, the file of set-aside rows is written after the check
 has passed.
 
+## Unmasked columns that hold email addresses or IBANs
+
+Every `decoy run` that writes a table also looks at the columns that go out unmasked (a `keep`
+column, or a column with no rule) and counts the rows in which one holds an email address or an
+IBAN. It needs no `scan` line and no `integrity: true`. It reads what the run wrote, so it is a
+different check from the scan before the run, which reads the sources and names columns, and from
+`scan after(integrity: true)`, which compares the output with the source and can stop a run.
+
+Each finding is one warning with the table, the column and a row count. Two kinds in one column
+are two warnings:
+
+```text
+Warnings: 2
+   table people, column note goes out unmasked and holds an email address in 1 row
+   table people, column note goes out unmasked and holds an IBAN in 2 rows
+```
+
+In `--json` the warnings are `unmasked_email_found` and `unmasked_iban_found`. Each has
+`detail.kind` and `detail.rows`. The run result and the evidence file carry the same counts. A
+column name that cannot be shown in a line, for example a name that looks like a web address with
+a password in it, is given by its position in the table, such as `#2`.
+
+The check only reports. The run still exits 0, and the output does not change. If the count could
+not finish, for example because the run ran out of memory, the run says so with one warning,
+`unmasked_check_incomplete`, and shows no counts. No counts are reported for a run that delivers no
+tables, such as a `--sample` run whose output is discarded. To mask such a column, give it a rule;
+to keep it on purpose, leave it as it is.
+
 ## Scan before the run
 
 `decoy run` and `decoy validate` check for sensitive columns that your rules leave unmasked. The check reads the first 10,000 rows of each local source that a `mask` table reads. It needs no `scan before` line. Without one it only reports: no exit code and no output changes. `decoy validate` only reports in every case.

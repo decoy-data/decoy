@@ -455,7 +455,7 @@ def execute(ctx: RunContext) -> None:
             **pipeline_kwargs(ctx),
             **stop_signals.before_call(),  # last: a stop may have been lost
         )
-        ctx._set_aside = rows_set_aside(ctx.config_dict, result)  # before anything can fail
+        ctx._set_aside = rows_set_aside(result)  # before anything can fail
         ctx._emptied = emptied_cells(result.quality_metrics)
         # Before the vault, the quarantine file and the first table: a declared table neither
         # returned nor streamed refuses the run with nothing published.

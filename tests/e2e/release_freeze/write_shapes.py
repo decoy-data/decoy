@@ -265,19 +265,17 @@ relationships:
 
 # The `run` step's pipeline: post-scan integrity on, so `run --json` carries its `post_scan`
 # block. `full_name` is hashed because a redacted name column is a regex `fail` that blocks.
-# The evidence the report commands read comes from a job the run holds (a declared column
-# type), so its manifest still holds a warning.
-_HELD = _PIPELINE.replace(
-    "{name: diagnosis, strategy: redact}",
-    "{name: diagnosis, strategy: redact, logical_type: string, "
-    "parse_format: {id: string/exact/v1}}",
-)
+# The evidence the report commands read comes from a job the run holds: post-scan integrity
+# keeps the run from handing the engine a sink, so its manifest still holds the residency warning.
+# (A linked job with a declared type on a non-key column streams since engine 0.28.38.)
 _INTEGRITY = (
     _PIPELINE.replace(
         "{name: full_name, strategy: redact}", "{name: full_name, strategy: hash, namespace: names}"
     )
     + "post_scan: {integrity: true}\n"
 )
+
+_HELD = _INTEGRITY
 
 _TOKENIZE = """version: 2
 global_settings: {seed: 7, mask_secret_ref: "env:SECRET_ENV"}

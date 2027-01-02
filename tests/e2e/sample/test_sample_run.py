@@ -25,6 +25,7 @@ from tests.e2e.sample._support import (
     single_table,
     snapshot,
 )
+from tests.run_outputs import quarantine_summary
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +46,7 @@ def _quarantining(run_pipeline):
         slot = kwargs.get("quarantine_path")
         if slot:
             Path(slot).write_bytes(b'{"row": 1}\n')
-            result.quality_metrics["quarantine"] = {"total_quarantined": 1}
+            result.quality_metrics["quarantine"] = quarantine_summary(config, 1)
         return result
 
     return wrapped

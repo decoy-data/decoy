@@ -37,6 +37,7 @@ def _ctx(config: dict, **over) -> SimpleNamespace:
         "_sink": mock.Mock(),
         "_published": Ledger(),
         "_sink_fact": None,
+        "_unmasked": None,
         "_sink_rows": None,
         "_table_records": [],
         "_ev_row_counts": None,

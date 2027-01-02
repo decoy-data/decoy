@@ -90,9 +90,12 @@ These jobs hold a whole table, or their output, in memory:
 - linked tables with date shifting, an `fpe` key, `when` or a table that refers to itself, one
   whole table at a time
 - linked tables whose keys the run cannot check as it writes them, all at once. Examples: a table
-  with a filter or another transform, a declared column type, a `redact` value that is not text,
-  long unhashed text, keys that are neither text nor whole numbers under `hash`, `--sample` and
-  the integrity checks of `scan after(...)`. Many other linked jobs are written piece by piece
+  with a filter or another transform, a declared type on a key column, a declared decimal or
+  currency type, a `redact` value that is neither text nor a number, long unhashed text, keys that
+  are neither text nor whole numbers under `hash`, `--sample` and the integrity checks of
+  `scan after(...)`. Many other linked jobs are written piece by piece, among them jobs with a
+  declared text, whole-number or date type on a column that is not a key (not a whole number with
+  an `output_format`), and a `redact` with a number as its replacement
 - `sort` and removing duplicates across all columns
 - calculated columns: formula, derived and nested JSON
 - shuffle, sums, grouped values and ZIP groups
@@ -112,6 +115,15 @@ the run result and the run card. `decoy run --explain-plan` shows it without run
 `decoy validate` gives memory advice for Parquet sources, whose row counts it can take without
 reading the data. It gives none for a table with `filter`, added or dropped columns, `sort`,
 `limit` or removing duplicates.
+
+A linked job that no bounded route can run, and whose size estimate does not confirm that it
+fits, runs with this line. Before, some of these were refused: a job with a token vault, a
+transform on a table that is read lazily, a size that could not be worked out, and an estimate
+over the limit. This needs a computer or container whose memory limit is known and the size
+estimate switched on, which is the default. A job that supplies its own table loader (library
+use) is refused as before, and so is a key cycle over lazily read tables when their proven size
+together is over the limit. A refusal before any data is read happens only where the size can be
+established before reading: a single input table that is larger than the memory limit.
 
 Some data is read before the line. A pre-scan (`scan before(...)`) reads a sample of rows. A
 `--duckdb-source` query is copied, in pieces, to a temporary snapshot. A Parquet source that a

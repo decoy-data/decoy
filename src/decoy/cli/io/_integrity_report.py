@@ -30,13 +30,14 @@ import typer
 from decoy import operands
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, load_pipeline, read_config_bytes
-from decoy._safe_messages import atomic_write_text, label_of
+from decoy._safe_messages import atomic_write_text, label_of, name_text, render
 from decoy._safe_slots import name_slot, token_slot
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import RunLayout, shown_path
 from decoy.cli.io._run_outputs import implicit_report_path
 from decoy.cli.io.delivery._report_destination import ReportDestination
 from decoy.ui import records
+from decoy.ui._warning_facts import share_text
 from decoy.ui.output import (
     ErrorContext,
     OutputMode,
@@ -328,6 +329,38 @@ def post_scan_line(
     )
 
 
+_SURVIVOR_LINES = 5
+
+
+def _is_survivor(finding: object) -> bool:
+    """The engine's survivor finding: replaced rows that still hold their source value. It is the
+    failed finding that compared the source (`source_compared`) and has no source identity rate,
+    which the findings of the ordinary detector scan carry when they compared it."""
+    return (
+        isinstance(finding, dict)
+        and finding.get("severity") == "fail"
+        and finding.get("source_compared") is True
+        and finding.get("source_identity_rate") is None
+        and isinstance(finding.get("match_rate"), (int, float))
+    )
+
+
+def survivor_lines(report: Mapping[str, Any]) -> list[str]:
+    """One line for each column where replaced rows still hold a detected source value, with the
+    engine's share (`match_rate`: hits over the covered cells that hold a value). Other failed
+    findings measure detector hits in the output, so they get no such line."""
+    found = [f for f in report.get("residual_pii") or () if _is_survivor(f)]
+    lines = [
+        f"Post-scan: table {render(name_text(str(f.get('table'))))}, column "
+        f"{render(name_text(str(f.get('column'))))}: {share_text(f['match_rate'])} of the covered "
+        f"cells still hold a {f.get('detector_id')} value from the source."
+        for f in found[:_SURVIVOR_LINES]
+    ]
+    if len(found) > _SURVIVOR_LINES:
+        lines.append(f"Post-scan: and {len(found) - _SURVIVOR_LINES} more such columns.")
+    return lines
+
+
 def print_post_scan(
     state: OutputState,
     report: Mapping[str, Any] | None,
@@ -339,6 +372,8 @@ def print_post_scan(
     if report is not None and state.mode is OutputMode.default:
         line = post_scan_line(report, destination, role_only=role_only)
         state.console.print(line, markup=False, soft_wrap=True)
+        for extra in survivor_lines(report):
+            state.console.print(extra, markup=False, soft_wrap=True)
 
 
 def _publish_blocked(
@@ -404,6 +439,8 @@ def blocked_run(
         if state.mode is not OutputMode.json:
             line = post_scan_line(report, written, role_only=True)
             state.err_console.print(line, markup=False)
+            for extra in survivor_lines(report):
+                state.err_console.print(extra, markup=False)
         if failed is not None:
             state.err_console.print(
                 warn("warning:"), f"{INTEGRITY_WRITE_FAILED}: {failed}", markup=False
@@ -490,6 +527,7 @@ __all__ = [
     "report_detectors",
     "report_file",
     "run_report",
+    "survivor_lines",
     "write_failed_text",
     "write_run_report",
 ]
