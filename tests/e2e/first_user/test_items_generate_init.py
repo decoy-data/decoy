@@ -459,3 +459,51 @@ def test_a_column_name_with_a_line_break_cannot_leave_the_header_comment(tmp_pat
     assert res.exit_code == 0, res.output
     head = (tmp_path / "p.yaml").read_text(encoding="utf-8").split("\nversion:")[0]
     assert all(line.startswith("#") or not line for line in head.splitlines())
+
+
+def _few_values(folder: Path) -> None:
+    """A number column with three values on 40 rows each: a plain fit keeps them as they are."""
+    pd.DataFrame({"qty": [1, 2, 3] * 40, "age": [20 + (i % 60) for i in range(120)]}).to_csv(
+        folder / "people.csv", index=False
+    )
+
+
+def test_a_number_column_that_keeps_real_values_is_named_and_refused_until_it_opts_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _few_values(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    res = _scaffold(tmp_path, "--json")
+
+    assert res.exit_code == 0, res.output
+    payload = json.loads(res.stdout)
+    assert payload["opt_in_columns"] == ["qty"], payload
+    assert "exact numbers" in payload["notice"] and "allow_real_categories" in payload["notice"]
+
+    refused = runner.invoke(app, ["run", "p.yaml"])
+
+    assert refused.exit_code == EXIT_INPUT, refused.output
+    text = _flat(refused.output)
+    assert "statistical_real_numbers_not_allowed" in text
+    # The advice is followed as it is written: the key on the column, then the run works.
+    assert "allow_real_categories: true" in text
+    cfg = yaml.safe_load((tmp_path / "p.yaml").read_text(encoding="utf-8"))
+    for column in cfg["tables"][0]["generate_columns"]:
+        if column["name"] == "qty":
+            column["allow_real_categories"] = True
+    (tmp_path / "p.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    assert runner.invoke(app, ["run", "p.yaml", "--rows", "5"]).exit_code == 0
+
+
+def test_fit_lists_the_columns_that_keep_real_values(tmp_path: Path) -> None:
+    _few_values(tmp_path)
+
+    res = runner.invoke(
+        app, ["fit", str(tmp_path / "people.csv"), "--has-header", "-o", str(tmp_path / "s.json")]
+    )
+
+    assert res.exit_code == 0, res.output
+    text = _flat(res.output)
+    assert "real values kept for: qty" in text and "allow_real_categories: true" in text
+    assert "age" not in text.split("real values kept for:")[1].split(".")[0]

@@ -152,11 +152,17 @@ def test_seeded_higher_count_is_red(tmp_path: Path) -> None:
 
 def test_seeded_scaffold_with_the_literal_put_back_is_red(tmp_path: Path) -> None:
     text = (_SRC / "cli" / "gen" / "_scaffold.py").read_text(encoding="utf-8")
-    imp = "    from decoy_engine.reasons.plan import STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED as opt_in_code\n"
-    assert imp in text, "scaffold no longer imports the engine constant"
+    imp = (
+        "    from decoy_engine.reasons.plan import (\n"
+        "        STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED,\n"
+        "        STATISTICAL_REAL_NUMBERS_NOT_ALLOWED,\n"
+        "    )\n"
+    )
+    assert imp in text, "scaffold no longer imports the engine constants"
     (tmp_path / "cli" / "gen").mkdir(parents=True)
     (tmp_path / "cli" / "gen" / "_scaffold.py").write_text(
-        text.replace(imp, f'    opt_in_code = "{_CODE}"\n'), encoding="utf-8"
+        text.replace(imp, f'    STATISTICAL_REAL_CATEGORIES_NOT_ALLOWED = "{_CODE}"\n'),
+        encoding="utf-8",
     )
     own = tuple(a for a in ALLOWLIST if a.file == "cli/gen/_scaffold.py")
     assert findings(scan(tmp_path, engine_codes()), own) == [
